@@ -31,8 +31,10 @@ class TestBatteryAnalysis:
     def test_failed_channel_keeps_its_slot_and_marks_missing(self, tmp_path, monkeypatch):
         import json
 
-        info = [""] * 19
-        info[14], info[15], info[16], info[7] = [30], [3.0], "1.0", "Room"
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
+        info[14], info[15], info[16], info[7] = [30], [3.0], "1.0", "Room Temperature:23"
         (tmp_path / "v1.0").mkdir()
 
         def process(args):
@@ -63,9 +65,11 @@ class TestBatteryAnalysis:
     def test_only_judgment_slot_missing_requires_confirmation(self, tmp_path, monkeypatch, missing_current, missing_voltage, should_confirm):
         import json
 
-        info = [""] * 19
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
         info[1], info[2], info[3], info[9], info[17] = "Spiral Type", "CP5022121", "1S1P", "4000", "3400"
-        info[14], info[15], info[16], info[7] = [150, 15], [2.25, 1.8], "1.0", "Room"
+        info[14], info[15], info[16], info[7] = [150, 15], [2.25, 1.8], "1.0", "Room Temperature:23"
         charges = [3500] * 4
         charges[info[14].index(missing_current) * 2 + info[15].index(missing_voltage)] = None
         result = ("good", charges, [[2], [3]], [[2.25], [2.25]], [[3500], [3500]],
@@ -91,12 +95,16 @@ class TestBatteryAnalysis:
     @pytest.mark.parametrize("spec,construction,qnom,required,currents,voltages,expected", [
         ("CR2450", "", "600", "380", [30, 26, 15, 6], [1.8], [(30, 2.25)]),
         ("CP583083", "Spiral Type", "4000", "3000", [500, 250, 100, 50, 25], [2.25], [(500, 2.5), (100, 2.5)]),
-        ("CP5022121", "", "4000", "3400", [150, 100], [1.8], [(150, 2.25)]),
+        ("CP5022121", "Spiral Type", "4000", "3400", [150, 100], [1.8], [(150, 2.25)]),
     ])
     def test_absent_judgment_levels_require_confirmation(self, tmp_path, monkeypatch, spec, construction, qnom, required, currents, voltages, expected):
-        info = [""] * 19
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
         info[1], info[2], info[9], info[17] = construction, spec, qnom, required
-        info[14], info[15], info[16], info[7] = currents, voltages, "1.0", "Room"
+        info[0] = "Coin Cell" if spec == "CR2450" else "Pouch Cell"
+        info[19] = "Hermes" if spec == "CP583083" else "Standard"
+        info[14], info[15], info[16], info[7] = currents, voltages, "1.0", "Room Temperature:23"
         result = ("good", [3500] * (len(currents) * len(voltages)), [[] for _ in currents],
                   [[] for _ in currents], [[] for _ in currents], ["2025-06-10 10:01:49", "2025-06-10 11:01:49"], [])
         monkeypatch.setattr(BatteryAnalysis, "_parallel_process_file", staticmethod(lambda args: result))
@@ -107,8 +115,10 @@ class TestBatteryAnalysis:
         assert [(a["current"], a["voltage"]) for a in decision.call_args.args[0]] == expected
 
     def test_all_bad_files_cannot_be_released_without_timestamp(self, tmp_path, monkeypatch):
-        info = [""] * 19
-        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room"
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
+        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room Temperature:23"
         monkeypatch.setattr(BatteryAnalysis, "_parallel_process_file", Mock(side_effect=ValueError("No measured Timestamp")))
         decision = Mock(return_value=True)
         analysis = BatteryAnalysis(str(tmp_path), str(tmp_path), info,
@@ -120,9 +130,12 @@ class TestBatteryAnalysis:
     def test_judgment_missing_can_stop_without_writing(self, tmp_path, monkeypatch):
         from battery_analysis.main.workers.task_runner import TaskCancelled
 
-        info = [""] * 19
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
+        info[0] = "Coin Cell"
         info[2], info[9], info[17] = "CR2450", "600", "380"
-        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room"
+        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room Temperature:23"
         result = ("good", [None], [[]], [[]], [[]], ["2025-06-10 10:01:49", "2025-06-10 11:01:49"], [])
         monkeypatch.setattr(BatteryAnalysis, "_parallel_process_file", staticmethod(lambda args: result))
         with pytest.raises(TaskCancelled):
@@ -132,9 +145,11 @@ class TestBatteryAnalysis:
     def test_nonblocking_anomalies_and_capacity_basis_are_audited(self, tmp_path, monkeypatch, caplog):
         import json
 
-        info = [""] * 19
+        info = [""] * 20
+        info[0] = "Pouch Cell"
+        info[1], info[2], info[3], info[9] = "Spiral Type", "Audit", "1S1P", "4000"
         info[0], info[2], info[8], info[9], info[17] = "Coin Cell", "CR2450", "600", "550", "380"
-        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room"
+        info[14], info[15], info[16], info[7] = [30], [2.25], "1.0", "Room Temperature:23"
         result = ("good", [400], [[2]], [[2.25]], [[400]],
                   ["2025-06-10 10:01:49", "2025-06-11 11:01:49"],
                   [{"type": "current_deviation", "current": 30, "median_ma": 29}])

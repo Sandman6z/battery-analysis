@@ -1,41 +1,10 @@
 """测试电池分类工具"""
 
 from battery_analysis.utils.battery_classifier import (
-    DEFAULT_CAPACITY_THRESHOLD,
-    classify_spec,
     derive_specifications,
     extract_capacity,
     extract_spec_name,
 )
-
-
-class TestClassifySpec:
-    def test_cr_prefix_is_coin_cell(self):
-        assert classify_spec("CR2450", 600) == "Coin Cell"
-
-    def test_cr_without_capacity_is_coin_cell(self):
-        assert classify_spec("CR2450") == "Coin Cell"
-
-    def test_cp_prefix_is_pouch_cell(self):
-        assert classify_spec("CP224642A", 920) == "Pouch Cell"
-
-    def test_cf_prefix_is_pouch_cell(self):
-        assert classify_spec("CF583083", 4000) == "Pouch Cell"
-
-    def test_lower_case_input(self):
-        assert classify_spec("cr2450", 600) == "Coin Cell"
-        assert classify_spec("cp305050", 2000) == "Pouch Cell"
-
-    def test_fallback_by_capacity_above_threshold(self):
-        name = "XYZ9999"
-        assert classify_spec(name, DEFAULT_CAPACITY_THRESHOLD + 1) == "Pouch Cell"
-
-    def test_fallback_by_capacity_below_threshold(self):
-        name = "XYZ100"
-        assert classify_spec(name, DEFAULT_CAPACITY_THRESHOLD - 1) == "Coin Cell"
-
-    def test_fallback_zero_capacity_coin(self):
-        assert classify_spec("UNKNOWN", 0) == "Coin Cell"
 
 
 class TestExtractSpecName:
@@ -65,11 +34,12 @@ class TestDeriveSpecifications:
         rules = [
             "CR2450/1S1P/600/550/380/1.0",
             "CR2450D/1S1P/600/550/280/1.0",
-            "CP224642A/1S1P/920/920/80%/5.0",
-            "CF583083/1S1P/4000/4000/80%/5.0",
-            "CP305050/1S1P/2000/2000/80%/1.0",
+            'CP224642A/1S1P/920/920/75%/2/Pouch Cell/Standard',
+            'CF583083/1S1P/4000/4000/3000/50/Pouch Cell/Hermes',
+            'CP305050/1S1P/2000/2000/75%/5/Pouch Cell/Standard',
         ]
-        result = derive_specifications(rules)
+        from battery_analysis.utils.battery_type_manager import migrate_rule_types
+        result = derive_specifications(migrate_rule_types(rules))
         assert "CR2450" in result["Coin Cell"]
         assert "CR2450D" in result["Coin Cell"]
         assert "CP224642A" in result["Pouch Cell"]
@@ -79,9 +49,10 @@ class TestDeriveSpecifications:
     def test_duplicate_specs_are_deduplicated(self):
         rules = [
             "CR2450/1S1P/600/550/380/1.0",
-            "CR2450/1S2P/600/550/380/1.0",
+            'CR2450/1S2P/600/550/380/1.0/Coin Cell/Standard',
         ]
-        result = derive_specifications(rules)
+        from battery_analysis.utils.battery_type_manager import migrate_rule_types
+        result = derive_specifications(migrate_rule_types(rules))
         assert result["Coin Cell"].count("CR2450") == 1
 
     def test_empty_rules(self):

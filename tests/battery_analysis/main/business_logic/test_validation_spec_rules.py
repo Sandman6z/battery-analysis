@@ -15,10 +15,10 @@ from battery_analysis.main.business_logic.validation_spec_rules import (
 )
 
 RULES = [
-    "CR2450/1S1P/600/550/380/1.0",
-    "CP224642A/1S1P/920/920/85%|75%/2",
-    "CF583083/1S1P/4000/4000/3000/50",
-    "CP305050/1S1P/2000/2000/85%|75%/5",
+    'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+    'CP224642A/1S1P/920/920/85%|75%/2/Pouch Cell/Standard',
+    'CF583083/1S1P/4000/4000/3000/50/Pouch Cell/Hermes',
+    'CP305050/1S1P/2000/2000/85%|75%/5/Pouch Cell/Standard',
 ]
 
 
@@ -36,6 +36,9 @@ class FakeCombo:
 
     def currentText(self):
         return self._text
+
+    def setEnabled(self, enabled):
+        self.enabled = enabled
 
 
 class FakeConfigManager:
@@ -97,30 +100,30 @@ class TestApplySpecificationRules:
         ("Freezer Temperature", "280"), ("Room Temperature", "380"),
     ])
     def test_same_model_rules_follow_ndax_temperature(self, reverse, temperature, required):
-        rules = ["CR2450/1S1P/600/550/380/1.0", "CR2450/1S1P/600/550/280/1.0"]
+        rules = ['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard', 'CR2450/1S1P/600/550/280/1.0/Coin Cell/Standard']
         mixin = make_mixin(spec="CR2450", rules=rules[::-1] if reverse else rules,
                            temperature=temperature)
         mixin._apply_specification_rules()
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == required
 
-    def test_missing_freezer_rule_does_not_reuse_room_capacity(self):
+    def test_freezer_limit_comes_from_temperature_not_hidden_legacy_rule(self):
         mixin = make_mixin(spec="CR2450", temperature="Freezer Temperature")
         mixin.main_window.lineEdit_RequiredUseableCapacity.setText("380")
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == ""
+        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "280"
 
     def test_matching_method_is_not_hidden_by_first_rule(self):
         mixin = make_mixin(spec="CR2450", method="1S2P", temperature="Freezer Temperature",
-                           rules=["CR2450/1S1P/600/550/280/1.0",
-                                  "CR2450/1S2P/1200/1100/280/1.0"])
+                           rules=['CR2450/1S1P/600/550/280/1.0/Coin Cell/Standard',
+                                  'CR2450/1S2P/1200/1100/280/1.0/Coin Cell/Standard'])
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_CalculationNominalCapacity.value == "1100"
+        assert mixin.main_window.lineEdit_CalculationNominalCapacity.value == "1200"
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "280"
 
     def test_exact_model_is_not_hidden_by_shorter_prefix(self):
         mixin = make_mixin(spec="CR2450D", temperature="Freezer Temperature",
-                           rules=["CR2450/1S1P/600/550/380/1.0",
-                                  "CR2450D/1S1P/600/550/280/1.0"])
+                           rules=['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+                                  'CR2450D/1S1P/600/550/280/1.0/Coin Cell/Standard'])
         mixin._apply_specification_rules()
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "280"
 
@@ -136,15 +139,15 @@ class TestApplySpecificationRules:
         mixin._apply_specification_rules()  # 不抛异常即可
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value is None
 
-    def test_legacy_single_percent_still_supported(self):
+    def test_legacy_percentage_does_not_override_exact_requirement(self):
         # 旧格式 "80%" 单百分比规则继续可用（未迁移的用户配置）
         mixin = make_mixin(
             spec="OLDMODEL",
             construction="Spiral Type",
-            rules=["OLDMODEL/1S1P/920/920/80%/5.0"],
+            rules=['OLDMODEL/1S1P/920/920/80%/5.0/Pouch Cell/Standard'],
         )
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "736"
+        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "782"
 
 
 class TestCheckConstruction:
@@ -175,7 +178,7 @@ def rules_ui():
     values = {
         "BatteryConfig/SpecificationTypeCoinCell": ["CR2032"],
         "BatteryConfig/SpecificationTypePouchCell": ["LP503048"],
-        "BatteryConfig/Rules": ["LP503048/1S1P/100/100/85%|75%", "LP503048/2S1P/100/100/85%|75%"],
+        "BatteryConfig/Rules": ['LP503048/1S1P/100/100/85%|75%//Pouch Cell/Standard', 'LP503048/2S1P/100/100/85%|75%//Pouch Cell/Standard'],
     }
     mw.config_manager = SimpleNamespace(get_config=lambda key: values.get(key, []))
     mw.checker_battery_type = Mock()
@@ -211,31 +214,30 @@ def test_specification_method_change_preserves_same_type_construction(rules_ui):
     assert float(mw.lineEdit_RequiredUseableCapacity.text()) == 75
 
 
-def test_direct_battery_type_change_clears_incompatible_specification(rules_ui):
+def test_direct_type_selection_preserves_model_data(rules_ui):
     mw, _ = rules_ui
     mw.comboBox_BatteryType.setCurrentText("Coin Cell")
-    assert mw.comboBox_Specification_Type.currentText() == ""
-    assert mw.specification_type == ""
-    assert mw.lineEdit_RequiredUseableCapacity.text() == ""
+    assert mw.comboBox_Specification_Type.currentText() == "LP503048"
+    assert mw.specification_type == "LP503048"
     assert not mw.comboBox_ConstructionMethod.isEnabled()
 
 
-def test_specification_still_infers_battery_type(rules_ui):
+def test_model_selection_does_not_override_selected_type(rules_ui):
     mw, rules = rules_ui
     mw.comboBox_Specification_Type.setCurrentText("CR2032")
     rules.check_specification()
-    assert mw.comboBox_BatteryType.currentText() == "Coin Cell"
+    assert mw.comboBox_BatteryType.currentText() == "Pouch Cell"
     assert mw.comboBox_Specification_Type.currentText() == "CR2032"
-    assert mw.comboBox_ConstructionMethod.currentText() == ""
+    assert mw.comboBox_ConstructionMethod.currentText() == "Laminate Type"
 
 
-def test_same_type_import_applies_explicit_filename_construction(rules_ui):
+def test_import_does_not_override_selected_construction(rules_ui):
     mw, rules = rules_ui
     mw.construction_method = "Spiral Type"
     rules.check_specification()
-    assert mw.comboBox_ConstructionMethod.currentText() == "Spiral Type"
-    assert mw.construction_method == ""
-    assert float(mw.lineEdit_RequiredUseableCapacity.text()) == 85
+    assert mw.comboBox_ConstructionMethod.currentText() == "Laminate Type"
+    assert mw.construction_method == "Spiral Type"
+    assert float(mw.lineEdit_RequiredUseableCapacity.text()) == 75
 
 
 def test_cleared_specification_method_clears_derived_capacity(rules_ui):

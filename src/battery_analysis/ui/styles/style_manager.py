@@ -136,6 +136,9 @@ def _build_color_map() -> list[tuple[str, str]]:
     """从 LIGHT 令牌集构建颜色→令牌映射，按颜色长度降序排列。"""
     mapping: list[tuple[str, str]] = []
     for token, color in _LIGHT_TOKENS.items():
+        # Tooltip background shares its light color with text; QSS names it explicitly.
+        if token == "bg_tooltip":
+            continue
         mapping.append((color.lower(), token))
     # 暗色主题中与亮色不同的颜色也要映射（如 #2c3e50 不在 LIGHT 中但 DARK 中有）
     # 这些颜色在 QSS 原文中不会出现，不需要映射

@@ -239,14 +239,14 @@ class TestCapacityFields:
         result = InputValidator.validate_all(_make_valid_values(calculation_nominal_capacity="0"))
         assert result.is_valid is False
         assert result.field_errors["calculation_nominal_capacity"] == (
-            "Calculated Capacity must be a positive integer"
+            "Calculated Capacity must be an integer from 1 to 2147483647 mAh"
         )
 
     def test_zero_required_capacity(self):
         result = InputValidator.validate_all(_make_valid_values(required_usable_capacity="0"))
         assert result.is_valid is False
         assert result.field_errors["required_usable_capacity"] == (
-            "Required Useable Capacity must be a positive integer"
+            "Required Useable Capacity must be a positive finite number"
         )
 
     def test_empty_capacity_left_to_required_check(self):
@@ -265,7 +265,7 @@ class TestCapacityFields:
         result = InputValidator.validate_all(_make_valid_values(required_usable_capacity="12a"))
         assert result.is_valid is False
         assert result.field_errors["required_usable_capacity"] == (
-            "Required Useable Capacity must be a positive integer"
+            "Required Useable Capacity must be a positive finite number"
         )
 
 

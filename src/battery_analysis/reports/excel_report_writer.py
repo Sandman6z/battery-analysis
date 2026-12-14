@@ -27,6 +27,7 @@ from battery_analysis.reports.statistics_utils import (
 from battery_analysis.utils.quality_requirements import (
     build_expectations,
     evaluate_expectations,
+    qualification_applicability,
 )
 from battery_analysis.utils.report_coordinator import report_filename
 
@@ -137,7 +138,12 @@ class ExcelReportWriter(ExcelFormatMixin, ExcelOverviewMixin, ExcelSampleMixin):
                 self.listCurrentLevel,
                 self.listVoltageLevel,
                 expectations,
+                expected_samples=self.intBatteryNum,
             )
+            applicable, reason = qualification_applicability(self.listTestInfo)
+            if not applicable:
+                verdicts = []
+                wsOverview.write(12, 0, "NotApplicable: " + reason)
             self._write_overview_statistics(wsOverview, stats, fmts, verdicts=verdicts)
 
             # 准备样本表内容并写入

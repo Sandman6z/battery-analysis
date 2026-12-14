@@ -35,9 +35,9 @@ from battery_analysis.utils.report_coordinator import compute_report_content_bas
 
 # 用户新录入的规则（保留默认 CR2450，新增两个从未见过的型号）
 NEW_RULES = [
-    "CR2450/1S1P/600/550/380/1.0",
-    "XYZ1430/1S1P/1500/1500/85%|75%/5",  # Pouch，非 CR/CP/CF 前缀（容量兜底分类）
-    "CR2032/1S1P/220/200/200/1.0",  # Coin，绝对值期望
+    'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+    'XYZ1430/1S1P/1500/1500/85%|75%/5/Pouch Cell/Standard',  # Pouch，非 CR/CP/CF 前缀（容量兜底分类）
+    'CR2032/1S1P/220/200/200/1.0/Coin Cell/Standard',  # Coin，绝对值期望
 ]
 
 CURRENTS = [60, 30, 15, 6]  # XYZ1430 (1500mAh → 1200-2000 档) 的查表结果
@@ -146,6 +146,9 @@ class FakeCombo:
     def currentText(self):
         return self._text
 
+    def setEnabled(self, enabled):
+        self.enabled = enabled
+
 
 class FakeConfigManager:
     def __init__(self, rules):
@@ -166,6 +169,7 @@ def make_mixin(spec, method, construction, rules=NEW_RULES):
         comboBox_Specification_Type=FakeCombo(spec),
         comboBox_Specification_Method=FakeCombo(method),
         comboBox_ConstructionMethod=FakeCombo(construction),
+        comboBox_Temperature=FakeCombo("Room Temperature"),
         config_manager=FakeConfigManager(rules),
     )
     return mixin
@@ -195,7 +199,7 @@ class TestRuleFill:
     def test_new_coin_rule_absolute_value(self):
         mixin = make_mixin("CR2032", "1S1P", "")
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "200"
+        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "380"
 
     def test_method_mismatch_clears_fields(self):
         mixin = make_mixin("XYZ1430", "1S2P", "Spiral Type")  # 规则是 1S1P
@@ -209,23 +213,23 @@ class TestRuleFill:
 class TestPulseLookup:
     def test_new_pouch_model_band_lookup(self):
         # 1500mAh → 1200≤Q<2000 档（§7.1.1.5/.6）
-        assert lookup_pulse_currents("XYZ1430", 1500, "1S1P") == [60, 30, 15, 6]
+        assert lookup_pulse_currents("XYZ1430", 1500, "1S1P", battery_type='Pouch Cell') == [60, 30, 15, 6]
 
     def test_new_coin_model_standard_profile(self):
-        assert lookup_pulse_currents("CR2032", 220, "1S1P") == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CR2032", 220, "1S1P", battery_type='Coin Cell') == [30, 26, 15, 6]
 
     def test_new_cp_prefixed_small_pouch(self):
         # CP 前缀 → Pouch；500mAh < 1200 → 30/26/15/6
-        assert lookup_pulse_currents("CP080512", 500, "1S1P") == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CP080512", 500, "1S1P", battery_type='Pouch Cell') == [30, 26, 15, 6]
 
     def test_unknown_spec_empty_capacity_returns_no_override(self):
         # CP 前缀（Pouch）+ 容量未知 → 不给档位（不覆盖已有配置）
-        assert lookup_pulse_currents("CP080512", 0, "1S1P") == []
+        assert lookup_pulse_currents("CP080512", 0, "1S1P", battery_type='Pouch Cell') == []
 
     def test_unknown_prefix_zero_capacity_falls_back_to_coin(self):
         # 非 CR/CP/CF 前缀 + 容量 0 → classify 兜底 Coin → 标准档
         # （实际链路中容量来自规则/文件名，正常不会为 0）
-        assert lookup_pulse_currents("XYZ1430", 0, "1S1P") == [30, 26, 15, 6]
+        assert lookup_pulse_currents("XYZ1430", 0, "1S1P", battery_type='Pouch Cell') == []
 
 
 # ── 4. 期望格派生（§7.1.1 → build_expectations）──
@@ -240,15 +244,15 @@ class TestExpectations:
         assert (e.current_ma, e.cutoff_v, e.threshold_mah) == (60.0, 2.25, 1275)
 
     def test_new_coin_expectation_at_30ma(self):
-        ti = make_test_info("CR2032", "", "1S1P", 220, 200, [30, 26, 15, 6], VOLTAGES)
+        ti = make_test_info("CR2450", "", "1S1P", 600, 200, [30, 26, 15, 6], VOLTAGES)
         exps = build_expectations(ti)
         assert len(exps) == 1
-        assert (exps[0].current_ma, exps[0].cutoff_v, exps[0].threshold_mah) == (30.0, 2.25, 200)
+        assert (exps[0].current_ma, exps[0].cutoff_v, exps[0].threshold_mah) == (30.0, 2.25, 380)
 
-    def test_empty_required_capacity_yields_no_coin_expectation(self):
-        # Coin：期望直接取规则/UI 的绝对值 → 空值则无期望格
+    def test_empty_legacy_capacity_does_not_remove_coin_requirement(self):
+        # Coin：规范阈值不受旧规则字段为空影响
         ti = make_test_info("CR2032", "", "1S1P", 220, "", [30, 26, 15, 6], VOLTAGES)
-        assert build_expectations(ti) == []
+        assert build_expectations(ti)[0].threshold_mah == 380
 
     def test_pouch_expectation_derives_from_qnom_even_without_required(self):
         # Pouch：期望按 PDF 由 QNOM × 构造比例派生，不依赖 UI 期望字段
@@ -287,44 +291,44 @@ class TestFullReport:
         assert "The expected usable Q(stat) should be more than 85%" in out["strRemarks"]
 
     def test_coin_new_model_full_report(self):
-        ti = make_test_info("CR2032", "", "1S1P", 220, 200, [30, 26, 15, 6], VOLTAGES)
-        # mean=215, 样本σ=5 → µ-2σ=205 > 200；min=210 ≥ 200 → Pass
-        bi = make_battery_info(make_charge([215, 220, 210]))
+        ti = make_test_info("CR2450", "", "1S1P", 600, 200, [30, 26, 15, 6], VOLTAGES)
+        # mean=395, σ=5 → µ-2σ=385 > 380；min=390 ≥ 380
+        bi = make_battery_info(make_charge([395, 400, 390]))
         out = run_report(ti, bi)
         assert out["strResult"] == "Pass"
         assert out["strRemarks"] == "OK"
 
     def test_mu2sigma_equal_to_threshold_is_fail_strict(self):
-        """µ-2σ 恰等于期望（200）不满足 PDF 的 higher than → 严格判 Fail"""
-        ti = make_test_info("CR2032", "", "1S1P", 220, 200, [30, 26, 15, 6], VOLTAGES)
-        # mean=210, 样本σ=5 → µ-2σ=200.0 == 200 → stat_ok False（单样本 205 ≥ 200 通过）
-        bi = make_battery_info(make_charge([210, 215, 205]))
+        """µ-2σ 恰等于规范期望380，不满足严格大于要求"""
+        ti = make_test_info("CR2450", "", "1S1P", 600, 200, [30, 26, 15, 6], VOLTAGES)
+        # mean=390, σ=5 → µ-2σ=380；最小样本385合格，但统计判据失败
+        bi = make_battery_info(make_charge([390, 395, 385]))
         out = run_report(ti, bi)
         assert out["strResult"] == "Fail"
         assert out["strRemarks"] == (
-            "The expected usable Q(stat) should be more than 90%, "
-            "while the actual measured minimum capacity to 2.25V is 90%."
+            "The expected usable Q(stat) should be more than 69.0909%, "
+            "while the actual measured minimum capacity to 2.25V is 69%."
         )
 
-    def test_falls_back_to_legacy_when_expected_level_not_measured(self):
-        """期望格（60mA）不在实测档位 → 回退历史单点判定（最高电流 × 2.25V）"""
+    def test_missing_required_level_is_incomplete(self):
+        """缺少规定60mA判定格时，其他电流的高容量不能证明合格。"""
         levels = [30, 26, 15, 6]
         ti = make_test_info("XYZ1430", "Spiral Type", "1S1P", 1500, 1275, levels, VOLTAGES)
-        # 回退路径：mm2s[0][4] / qnom ≥ required / qnom → 1300 ≥ 1275 Pass
+        # 其他实测格全部高于门槛，仍不足以对缺失判定格下结论
         bi = make_battery_info(make_charge([1300, 1300, 1300]))
         out = run_report(ti, bi)
-        assert out["strResult"] == "Pass"
-        # 判定不变；缺少期望档位时必须明确说明，而不是写 OK。
+        assert out["strResult"] == "Incomplete"
+        # 缺失判定格必须明确提示数据不完整。
         assert "no measured samples at 60mA → 2.25V" in out["strRemarks"]
         assert "OK" not in out["strRemarks"]
 
-    def test_legacy_fallback_fail_keeps_historical_remarks(self):
+    def test_nonrequired_low_values_do_not_replace_missing_judgment(self):
         levels = [30, 26, 15, 6]
         ti = make_test_info("XYZ1430", "Spiral Type", "1S1P", 1500, 1275, levels, VOLTAGES)
         bi = make_battery_info(make_charge([1100, 1100, 1100]))
         out = run_report(ti, bi)
-        assert out["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 85%" in out["strRemarks"]
+        assert out["strResult"] == "Incomplete"
+        assert "no measured samples at 60mA" in out["strRemarks"]
 
 
 # ── 6. Excel 报告落盘（判定标注）──

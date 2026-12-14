@@ -115,7 +115,7 @@ def _build_step_sheet(wb: xlsxwriter.Workbook, df: pd.DataFrame, filename: str) 
     ws.write_row(1, 0, STEP_HEADERS)
 
     row = 2
-    for (cycle, _step, status), grp in df.groupby(["Cycle", "Step", "Status"], sort=False, observed=False):
+    for (cycle, _step, status), grp in df.groupby(["Cycle", "Step", "Status"], sort=False, observed=True):
         first = grp.iloc[0]
         last = grp.iloc[-1]
         dchg_delta = last["Discharge_Capacity(mAh)"] - first["Discharge_Capacity(mAh)"]

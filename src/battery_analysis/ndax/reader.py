@@ -97,7 +97,7 @@ def read_analysis_views(path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame, p
     })
 
     steps = []
-    for (cycle, _step, status), grp in df.groupby(["Cycle", "Step", "Status"], sort=False, observed=False):
+    for (cycle, _step, status), grp in df.groupby(["Cycle", "Step", "Status"], sort=False, observed=True):
         first, last = grp.iloc[0], grp.iloc[-1]
         discharge = last["Discharge_Capacity(mAh)"] - first["Discharge_Capacity(mAh)"]
         capacity = discharge if status == "CC_DChg" else last["Charge_Capacity(mAh)"] - first["Charge_Capacity(mAh)"] - discharge

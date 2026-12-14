@@ -1,6 +1,7 @@
 """电池配置编辑页面"""
 
 from PyQt6 import QtWidgets as QW
+from PyQt6.QtCore import Qt
 
 from battery_analysis.i18n.language_manager import _
 from battery_analysis.main.ui_components.config_dialog.list_editor import _ListEditor
@@ -23,6 +24,8 @@ class _BatteryConfigPage(QW.QWidget):
 
         content = QW.QWidget()
         layout = QW.QVBoxLayout(content)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(8)
 
         # ── Test Data Dictionary ──
         # Battery Types / Construction Methods 不再在 UI 展示：
@@ -33,10 +36,14 @@ class _BatteryConfigPage(QW.QWidget):
         # 匹配与 Rules 表格 Spec Method 列的下拉选项，由
         # load_data 从配置读入后直接喂给 _rules_editor
         self._rules_editor = _RulesEditor(_("Rules"))
-        layout.addWidget(self._rules_editor)
+        dictionary_row = QW.QHBoxLayout()
+        dictionary_row.setSpacing(10)
+        dictionary_row.addWidget(self._rules_editor, 4, Qt.AlignmentFlag.AlignTop)
 
-        self._list_mfrs = _ListEditor(_("Manufacturers"))
-        layout.addWidget(self._list_mfrs)
+        self._list_mfrs = _ListEditor(_("Manufacturers"), visible_rows=8)
+        self._list_mfrs.setMaximumWidth(240)
+        dictionary_row.addWidget(self._list_mfrs, 1, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(dictionary_row)
 
         # ── Test Parameters ──
         # 原 "Test Parameters" 组已整体移出 UI（数据保留在 config.json 生效）：
@@ -64,7 +71,10 @@ class _BatteryConfigPage(QW.QWidget):
         # types / constructionMethods 不从 UI 写回：保持 _working_data 中的
         # 既有值（固定值，由代码兜底控制，见 ui_manager.init_combobox）
         rules = self._rules_editor.rules()
+        from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+        BatteryTypeManager(rules).validate()
         battery["rules"] = rules
+        battery.pop("capacityRequirements", None)
         # specificationMethods / types / constructionMethods / pulseCurrents /
         # cutOffVoltages 均不从 UI 写回：保持 _working_data 中的既有值
         #（词表/固定档位，见上方注释及 data_processor、初始化步骤）

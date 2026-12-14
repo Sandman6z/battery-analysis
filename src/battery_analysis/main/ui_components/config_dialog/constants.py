@@ -1,12 +1,11 @@
 """配置对话框共享常量（Rules 表格列定义）"""
 
 RULE_COLUMNS = [
-    "Specification",
+    "Model",
     "Spec Method",
-    "Datasheet Capacity",
-    "Calculation Capacity",
-    "Required Useable Capacity",
-    "CC Current (mA)",
+    "Datasheet Capacity\n(mAh)",
+    "Reference CC\n(mA)",
+    "Requirement Scheme",
 ]
 
 # Rules 表格中 Spec Method 列的下拉框（可选项来自 battery.specificationMethods）

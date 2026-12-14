@@ -140,6 +140,7 @@ class InputValidator:
         """
         result = ValidationResult()
         for field_name, label in [
+            ("datasheet_nominal_capacity", "Nominal Capacity"),
             ("calculation_nominal_capacity", "Calculated Capacity"),
             ("required_usable_capacity", "Required Useable Capacity"),
         ]:
@@ -147,11 +148,15 @@ class InputValidator:
             if not val:
                 continue
             try:
-                positive = int(str(val).strip()) > 0
-            except (TypeError, ValueError):
+                import math
+
+                from battery_analysis.domain.battery_rule import nominal_capacity
+                parsed = float(str(val).strip()) if field_name == "required_usable_capacity" else nominal_capacity(val, label)
+                positive = math.isfinite(parsed) and parsed > 0
+            except (TypeError, ValueError, OverflowError):
                 positive = False
             if not positive:
-                msg = f"{label} must be a positive integer"
+                msg = f"{label} must be a positive finite number" if field_name == "required_usable_capacity" else f"{label} must be an integer from 1 to 2147483647 mAh"
                 result.is_valid = False
                 result.field_errors[field_name] = msg
                 result.errors.append(msg)

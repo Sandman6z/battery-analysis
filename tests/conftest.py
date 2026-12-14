@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 
@@ -6,6 +7,31 @@ import pytest
 
 # GUI 测试统一使用 offscreen 平台，无需真实显示器即可创建 QApplication
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolated_user_configuration(tmp_path_factory):
+    """Tests must not read or modify the operator's desktop configuration."""
+    from PyQt6.QtCore import QSettings, QStandardPaths
+    root = tmp_path_factory.mktemp("user-state")
+    patch = pytest.MonkeyPatch()
+    patch.setenv("APPDATA", str(root / "roaming"))
+    patch.setenv("LOCALAPPDATA", str(root / "local"))
+    previous_format = QSettings.defaultFormat()
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(root / "settings"))
+    QStandardPaths.setTestModeEnabled(True)
+    yield
+    QStandardPaths.setTestModeEnabled(False)
+    QSettings.setDefaultFormat(previous_format)
+    patch.undo()
+
+
+@pytest.fixture(autouse=True)
+def capture_application_logs_independent_of_gui_initialization(monkeypatch):
+    # Main's first logging setup disables propagation; that must not leak into
+    # later caplog assertions based on which GUI test happened to run first.
+    monkeypatch.setattr(logging.getLogger("battery_analysis"), "propagate", True)
 
 
 @pytest.fixture
@@ -33,7 +59,7 @@ def pytest_collection_modifyitems(config, items):
 
     skip_manual = pytest.mark.skip(reason="manual test, use --run-manual to run")
     for item in items:
-        if "manual" in str(item.fspath):
+        if Path(item.fspath).resolve().is_relative_to(Path(__file__).parent / "manual"):
             item.add_marker(skip_manual)
 
 

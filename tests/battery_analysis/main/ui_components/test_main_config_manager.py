@@ -58,8 +58,8 @@ class TestSpecificationKeysDerivedFromRules:
         manager._config_service.set_config_value(
             "battery.rules",
             [
-                "CR2032/1S1P/200/180/120/1.0",
-                "CP305050/1S1P/2000/2000/80%/1.0",
+                'CR2032/1S1P/200/180/120/1.0/Coin Cell/Standard',
+                'CP305050/1S1P/2000/2000/80%/1.0/Pouch Cell/Standard',
             ],
         )
         assert manager.get_config("BatteryConfig/SpecificationTypeCoinCell") == ["CR2032"]
@@ -72,8 +72,8 @@ class TestUpdateConfigCcCurrent:
     """update_config 的 cc_current 兜底必须取当前规格匹配规则的 rule_parts[5]（CC 电流 mA）"""
 
     RULES = [
-        "CR2450/1S1P/600/550/380/1.0",
-        "CP305050/1S1P/2000/2000/80%/10",
+        'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+        'CP305050/1S1P/2000/2000/80%/10/Pouch Cell/Standard',
     ]
 
     def _make_manager(self, spec: str, rules=None, cc_current: str = ""):

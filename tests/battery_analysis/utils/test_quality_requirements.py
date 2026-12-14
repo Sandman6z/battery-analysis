@@ -1,3 +1,5 @@
+import pytest
+
 """quality_requirements 测试
 
 覆盖 BatteryQualityRequirements_v2.3 对齐逻辑：
@@ -32,6 +34,8 @@ def make_test_info(
 ):
     """构造 19 位位置列表（TestInfo.to_list 兼容格式）"""
     items = [""] * 19
+    items[0] = "Coin Cell" if spec in {"CR2450", "CR2450D"} else "Pouch Cell"
+    items.append("Hermes" if spec == "CF583083" else "Standard")
     items[1] = construction
     items[2] = spec
     items[3] = method
@@ -68,6 +72,20 @@ class TestPdfConstants:
 
 
 class TestBuildExpectations:
+    def test_small_pouch_uses_75_percent_for_both_constructions(self):
+        for construction in ("Spiral Type", "Laminate Type"):
+            exp = build_expectations(make_test_info(spec="CP361730", qnom=300, construction=construction))[0]
+            assert (exp.current_ma, exp.cutoff_v, exp.threshold_mah) == (30, 2.25, 225)
+            assert exp.source == "Manufacturer supplement (<500mAh, unreleased)"
+
+    def test_500_mah_spiral_keeps_existing_rule(self):
+        exp = build_expectations(make_test_info(spec="CP361730", qnom=500))[0]
+        assert exp.threshold_mah == 425
+
+    def test_small_pouch_does_not_round_threshold(self):
+        exp = build_expectations(make_test_info(spec="CP361730", qnom=301))[0]
+        assert exp.threshold_mah == 225.75
+
     def test_pouch_spiral_uses_85_percent(self):
         # §7.1.1.3-.4：CP224642A 920mAh < 1200 → 30mA；螺旋 85% = 782
         expectations = build_expectations(make_test_info())
@@ -83,8 +101,8 @@ class TestBuildExpectations:
         assert expectations[0].current_ma == 30
 
     def test_pouch_unknown_construction_returns_empty(self):
-        # 构造未知 → 调用方回退历史判定位置
-        assert build_expectations(make_test_info(construction="")) == []
+        with pytest.raises(ValueError, match="construction"):
+            build_expectations(make_test_info(construction=""))
 
     def test_pouch_band_2000_to_3000(self):
         # §7.1.1.7/.8：2000 ≤ QNOM < 3000 → 最高档 100mA；螺旋 85% = 1700
@@ -138,15 +156,11 @@ class TestBuildExpectations:
         assert expectations[0].current_ma == 30
 
     def test_coin_missing_required_returns_empty(self):
-        assert (
-            build_expectations(
-                make_test_info(construction="", spec="CR2450", qnom=600, required="")
-            )
-            == []
-        )
+        assert build_expectations(make_test_info(construction="", spec="CR2450", qnom=600, required=""))[0].threshold_mah == 380
 
     def test_empty_spec_returns_empty(self):
-        assert build_expectations(make_test_info(spec="")) == []
+        with pytest.raises(ValueError, match="specification"):
+            build_expectations(make_test_info(spec=""))
 
 
 class TestEvaluateExpectations:
@@ -259,3 +273,15 @@ class TestP4Defensive:
         items[7] = "Freezer Temperature:-20"
         expectations = build_expectations(items)
         assert expectations[0].current_ma == 15.0
+
+
+def test_pouch_uses_datasheet_band_even_when_legacy_analysis_crosses_boundary():
+    from battery_analysis.domain.test_info import TestInfo
+    info = TestInfo(battery_type="Pouch Cell", construction_method="Spiral Type",
+                    specification_type="Any", specification_method="1S1P",
+                    datasheet_nominal_capacity="499", calculation_nominal_capacity="4000")
+    expected = build_expectations(info)[0]
+    assert (expected.current_ma, expected.threshold_mah) == (30, 374.25)
+    info.datasheet_nominal_capacity = "500"
+    expected = build_expectations(info)[0]
+    assert (expected.current_ma, expected.threshold_mah) == (30, 425)

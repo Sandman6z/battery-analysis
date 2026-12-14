@@ -5,6 +5,7 @@ import copy
 from PyQt6 import QtWidgets as QW
 
 from battery_analysis.i18n.language_manager import _
+from battery_analysis.main.ui_components.config_dialog.config_table import _ConfigTable
 from battery_analysis.main.ui_components.config_dialog.equipment_edit_dialog import (
     _EquipmentEditDialog,
 )
@@ -20,11 +21,7 @@ class _EquipmentPage(QW.QWidget):
 
         layout = QW.QVBoxLayout(self)
 
-        self._table = QW.QTableWidget(0, 4)
-        self._table.setHorizontalHeaderLabels(["No.", "Location", "Test Equipment", "Model"])
-        self._table.verticalHeader().hide()
-        self._table.setColumnWidth(0, 120)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        self._table = _ConfigTable(["No.", "Location", "Test\nEquipment", "Model"], compact=False, weights=(0, 1, 2, 2))
         self._table.setSelectionBehavior(QW.QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.doubleClicked.connect(self._on_edit_row)
         # 设置表头背景颜色，避免黑色看不清
@@ -62,8 +59,10 @@ class _EquipmentPage(QW.QWidget):
             self._table.setItem(row, 1, QW.QTableWidgetItem(loc_key))
             self._table.setItem(row, 2, QW.QTableWidgetItem(info.get("testEquipment", "")))
             self._table.setItem(
-                row, 3, QW.QTableWidgetItem(info.get("testUnits", {}).get("model", ""))
+                row, 3, QW.QTableWidgetItem(info.get("testUnits", {}).get("model", "").replace(", ", ",\n"))
             )
+            for col in range(1, 4):
+                self._table.item(row, col).setToolTip(self._table.item(row, col).text())
 
     def _on_edit_row(self, index):
         self._edit_location(index.row())

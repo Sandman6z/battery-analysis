@@ -99,6 +99,9 @@ class ConfigService(BaseService):
             bool: 设置是否成功
         """
         try:
+            from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+            if "rules" in data.get("battery", {}):
+                BatteryTypeManager(data["battery"]["rules"]).validate()
             self._config_manager.replace_all(data)
             self._loaded = True
             return True
@@ -115,6 +118,10 @@ class ConfigService(BaseService):
         """
         try:
             if self._config_path and self._config_manager.is_loaded():
+                from battery_analysis.domain.battery_rule import validate_rules
+                rules = self._config_manager.get("battery.rules")
+                if rules is not None:
+                    validate_rules(rules)
                 success = self._config_manager.write_config(str(self._config_path))
                 if success:
                     self.logger.info("Config saved to: %s", self._config_path)
@@ -178,8 +185,9 @@ class ConfigService(BaseService):
                     from battery_analysis.utils.config_migration import run_migrations
 
                     all_data = self._config_manager.get_all()
+                    previous_version = all_data.get("version", 0)
                     migrated = run_migrations(all_data)
-                    if migrated.get("version", 0) > all_data.get("version", 0):
+                    if migrated.get("version", 0) > previous_version:
                         self._config_manager.replace_all(migrated)
                         self._config_manager.write_config(str(self._config_path))
                         self.logger.info("Config migrated to v%d", migrated["version"])

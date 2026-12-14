@@ -141,3 +141,21 @@ class TestStyleManager:
         widget.setStyleSheet.assert_called_once()
         qss = widget.setStyleSheet.call_args[0][0]
         assert isinstance(qss, str) and qss
+
+
+def test_dark_controls_use_text_token_instead_of_tooltip_background():
+    import re
+
+    from battery_analysis.ui.styles.style_manager import _DARK_TOKENS, ThemeEngine
+    engine = ThemeEngine()
+    engine._tokens = dict(_DARK_TOKENS)
+    qss = engine._render()
+    for selector in ("QComboBox", "QPushButton", "QTabBar::tab", "QListWidget"):
+        block = re.search(r"(?:^|\n)" + re.escape(selector) + r"\s*\{([^}]+)\}", qss)
+        assert block is not None
+        assert "color: " + engine.get_token("text_primary") + ";" in block[1]
+    tooltip = re.search(r"QToolTip\s*\{([^}]+)\}", qss)
+    assert "background-color: " + engine.get_token("bg_tooltip") + ";" in tooltip[1]
+
+    listing = re.search(r"QListWidget\s*\{([^}]+)\}", qss)
+    assert "alternate-background-color: " + engine.get_token("bg_input") + ";" in listing[1]

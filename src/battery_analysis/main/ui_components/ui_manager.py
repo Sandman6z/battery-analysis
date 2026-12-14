@@ -276,7 +276,7 @@ class UIManager:
 
             # 所需可用容量
             self.main_window.lineEdit_RequiredUseableCapacity.setToolTip(
-                _("Automatically set from Configuration → Rules")
+                _("Calculated from the selected battery type, construction, capacity band and test profile")
             )
 
             # 测试地点
@@ -552,7 +552,7 @@ class UIManager:
         self.main_window.comboBox_Specification_Method.currentIndexChanged.connect(
             self.main_window.check_specification
         )
-        # 构造方法（Spiral/Laminate）→ 重算 85%|75% 构造相关的要求可用容量
+        # 构造方法变化后，按容量要求配置重新计算。
         self.main_window.comboBox_ConstructionMethod.currentIndexChanged.connect(
             self.main_window.check_construction
         )

@@ -17,13 +17,13 @@ from battery_analysis.utils.pulse_currents import (
 )
 
 RULES = [
-    "CR2450/1S1P/600/550/380/1.0",
-    "CR2450D/1S1P/600/550/280/1.0",
-    "CR2450HE1/1S1P/600/550/380/1.0",
-    "CR2450HE4/1S1P/600/550/280/1.0",
-    "CP224642A/1S1P/920/920/80%/5.0",
-    "CP305050/1S1P/2000/2000/80%/1.0",
-    "CF583083/1S1P/4000/4000/80%/5.0",
+    'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+    'CR2450D/1S1P/600/550/280/1.0/Coin Cell/Standard',
+    'CR2450HE1/1S1P/600/550/380/1.0/Coin Cell/Standard',
+    'CR2450HE4/1S1P/600/550/280/1.0/Coin Cell/Standard',
+    'CP224642A/1S1P/920/920/80%/5.0/Pouch Cell/Standard',
+    'CP305050/1S1P/2000/2000/80%/1.0/Pouch Cell/Standard',
+    'CF583083/1S1P/4000/4000/80%/5.0/Pouch Cell/Hermes',
 ]
 
 
@@ -31,20 +31,20 @@ class TestFreezerFromRules:
     """冷冻型识别：规则「要求可用容量」= 280mAh → 冷冻（temperature_handler 既有约定）"""
 
     def test_required_capacity_absolute_value(self):
-        assert required_useable_capacity_from_rule("CR2450/1S1P/600/550/380/1.0") == 380
-        assert required_useable_capacity_from_rule("CR2450D/1S1P/600/550/280/1.0") == 280
+        assert required_useable_capacity_from_rule('CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard') == 380
+        assert required_useable_capacity_from_rule('CR2450D/1S1P/600/550/280/1.0/Coin Cell/Standard') == 280
 
     def test_required_capacity_percentage_form(self):
-        assert required_useable_capacity_from_rule("CP305050/1S1P/2000/2000/80%/1.0") == 1600
+        assert required_useable_capacity_from_rule('CP305050/1S1P/2000/2000/80%/1.0/Pouch Cell/Standard') == 1600
 
     def test_required_capacity_dual_percent_by_construction(self):
         # 85%|75% = 螺旋/叠片（§7.1.1.3–.10）；construction 未识别时默认螺旋
-        rule = "CP224642A/1S1P/920/920/85%|75%/2"
+        rule = 'CP224642A/1S1P/920/920/85%|75%/2/Pouch Cell/Standard'
         assert required_useable_capacity_from_rule(rule, "Spiral Type") == 782
         assert required_useable_capacity_from_rule(rule, "Laminate Type") == 690
         assert required_useable_capacity_from_rule(rule) == 782
         # 双百分比规则不能被误判为冷冻（280/380 绝对值判定）
-        assert required_useable_capacity_from_rule("CP305050/1S1P/2000/2000/85%|75%/5") == 1700
+        assert required_useable_capacity_from_rule('CP305050/1S1P/2000/2000/85%|75%/5/Pouch Cell/Standard') == 1700
 
     def test_required_capacity_malformed_returns_none(self):
         assert required_useable_capacity_from_rule("bad") is None
@@ -67,10 +67,10 @@ class TestFreezerFromRules:
 
     def test_model_name_freezer_suffix_is_ignored(self):
         # 型号名不可靠（各厂商后缀不同）：名字带 freezer 字样但规则是 380 → 不算冷冻
-        rules = ["CR2450FREEZER/1S1P/600/550/380/1.0"]
+        rules = ['CR2450FREEZER/1S1P/600/550/380/1.0/Pouch Cell/Standard']
         assert is_freezer_from_rules(rules, "CR2450FREEZER") is False
         # 反之规则 280 但名字不带 freezer → 算冷冻
-        rules_280 = ["CR2450X/1S1P/600/550/280/1.0"]
+        rules_280 = ['CR2450X/1S1P/600/550/280/1.0/Pouch Cell/Standard']
         assert is_freezer_from_rules(rules_280, "CR2450X") is True
 
 
@@ -104,50 +104,50 @@ class TestCapacityFromRules:
 
 class TestLookupPulseCurrents:
     def test_empty_name_returns_empty(self):
-        assert lookup_pulse_currents("") == []
-        assert lookup_pulse_currents(None) == []
+        assert lookup_pulse_currents("", battery_type='Pouch Cell') == []
+        assert lookup_pulse_currents(None, battery_type='Pouch Cell') == []
 
     def test_coin_standard(self):
-        assert lookup_pulse_currents("CR2450", 600) == [30, 26, 15, 6]
-        assert lookup_pulse_currents("CR2450", 600) == COIN_STANDARD_PULSE_CURRENTS
+        assert lookup_pulse_currents("CR2450", 600, battery_type='Coin Cell') == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CR2450", 600, battery_type='Coin Cell') == COIN_STANDARD_PULSE_CURRENTS
 
     def test_coin_freezer_single_cell(self):
-        assert lookup_pulse_currents("CR2450", 600, "1S1P", is_freezer=True) == [15, 13, 7.5, 3]
+        assert lookup_pulse_currents("CR2450", 600, "1S1P", is_freezer=True, battery_type='Coin Cell') == [15, 13, 7.5, 3]
         assert (
-            lookup_pulse_currents("CR2450", 600, "1S1P", is_freezer=True)
+            lookup_pulse_currents("CR2450", 600, "1S1P", is_freezer=True, battery_type='Coin Cell')
             == COIN_FREEZER_SINGLE_PULSE_CURRENTS
         )
 
     def test_coin_freezer_1s2p_uses_standard(self):
-        assert lookup_pulse_currents("CR2450", 600, "1S2P", is_freezer=True) == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CR2450", 600, "1S2P", is_freezer=True, battery_type='Coin Cell') == [30, 26, 15, 6]
 
     def test_pouch_band_below_1200(self):
-        assert lookup_pulse_currents("CP224642A", 920) == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CP224642A", 920, battery_type='Pouch Cell') == [30, 26, 15, 6]
 
     def test_pouch_band_1200_to_2000(self):
-        assert lookup_pulse_currents("CP150050", 1200) == [60, 30, 15, 6]
-        assert lookup_pulse_currents("CP150050", 1999) == [60, 30, 15, 6]
+        assert lookup_pulse_currents("CP150050", 1200, battery_type='Pouch Cell') == [60, 30, 15, 6]
+        assert lookup_pulse_currents("CP150050", 1999, battery_type='Pouch Cell') == [60, 30, 15, 6]
 
     def test_pouch_band_2000_to_3000(self):
-        assert lookup_pulse_currents("CP305050", 2000) == [100, 60, 30, 15, 6]
-        assert lookup_pulse_currents("CP305050", 2999) == [100, 60, 30, 15, 6]
+        assert lookup_pulse_currents("CP305050", 2000, battery_type='Pouch Cell') == [100, 60, 30, 15, 6]
+        assert lookup_pulse_currents("CP305050", 2999, battery_type='Pouch Cell') == [100, 60, 30, 15, 6]
 
     def test_pouch_band_3000_and_above(self):
-        assert lookup_pulse_currents("CP405060", 3000) == [150, 100, 60, 30, 15, 6]
-        assert lookup_pulse_currents("CP405060", 5000) == [150, 100, 60, 30, 15, 6]
+        assert lookup_pulse_currents("CP405060", 3000, battery_type='Pouch Cell') == [150, 100, 60, 30, 15, 6]
+        assert lookup_pulse_currents("CP405060", 5000, battery_type='Pouch Cell') == [150, 100, 60, 30, 15, 6]
 
     def test_pouch_unknown_capacity_returns_empty(self):
-        assert lookup_pulse_currents("CP305050", 0) == []
-        assert lookup_pulse_currents("CP305050") == []
+        assert lookup_pulse_currents("CP305050", 0, battery_type='Pouch Cell') == []
+        assert lookup_pulse_currents("CP305050", battery_type='Pouch Cell') == []
 
     def test_model_override_583083(self):
-        assert lookup_pulse_currents("CP583083", 4000) == [500, 250, 100, 50, 25]
-        assert lookup_pulse_currents("CF583083", 4000) == [500, 250, 100, 50, 25]
+        assert lookup_pulse_currents("CP583083", 4000, battery_type='Pouch Cell', requirement_profile="Hermes") == [500, 250, 100, 50, 25]
+        assert lookup_pulse_currents("CF583083", 4000, battery_type='Pouch Cell', requirement_profile="Hermes") == [500, 250, 100, 50, 25]
 
     def test_result_is_a_copy(self):
-        result = lookup_pulse_currents("CR2450", 600)
+        result = lookup_pulse_currents("CR2450", 600, battery_type='Coin Cell')
         result.append(999)
-        assert lookup_pulse_currents("CR2450", 600) == [30, 26, 15, 6]
+        assert lookup_pulse_currents("CR2450", 600, battery_type='Coin Cell') == [30, 26, 15, 6]
 
 
 class TestIsFreezerContext:

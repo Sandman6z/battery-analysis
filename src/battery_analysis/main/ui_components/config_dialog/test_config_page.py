@@ -14,7 +14,7 @@ class _TestConfigPage(QW.QWidget):
         self._dialog = parent_dialog
 
         layout = QW.QVBoxLayout(self)
-        self._list_tested_by = _ListEditor(_("Tested By"))
+        self._list_tested_by = _ListEditor(_("Tested By"), visible_rows=12)
         layout.addWidget(self._list_tested_by)
         layout.addStretch()
 

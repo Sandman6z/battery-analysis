@@ -355,7 +355,7 @@ class TestDataProcessor:
 class TestLookupPulseCurrentsFromTable:
     """_lookup_pulse_currents_from_table 容量查表兜底（BatteryQualityRequirements_v2.3 §7.1.1）"""
 
-    RULES = ["CR2450/1S1P/600/550/380/1.0", "CP305050/1S1P/2000/2000/80%/1.0"]
+    RULES = ['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard', 'CP305050/1S1P/2000/2000/80%/1.0/Pouch Cell/Standard']
 
     def setup_method(self):
         self.mock_main_window = Mock()
@@ -377,6 +377,7 @@ class TestLookupPulseCurrentsFromTable:
 
     def test_coin_freezer_1s2p_uses_standard(self):
         self.mock_main_window.comboBox_Specification_Method.currentText.return_value = "1S2P"
+        self.mock_main_window.config_manager.get_config.return_value = [*self.RULES, 'CR2450/1S2P/600/550/380/1/Coin Cell/Standard']
         result = self.processor._lookup_pulse_currents_from_table("Test_Freezer.xlsx")
         assert result == [30, 26, 15, 6]
 
@@ -393,7 +394,7 @@ class TestLookupPulseCurrentsFromTable:
 class TestProcessFirstExcelFilePulse:
     """_process_first_excel_file 脉冲电流：文件名优先，查表兜底，写回正确配置键"""
 
-    RULES = ["CR2450/1S1P/600/550/380/1.0"]
+    RULES = ['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard']
 
     def setup_method(self):
         self.mock_main_window = Mock()
@@ -457,7 +458,7 @@ class TestSpecMethodDefault1S1P:
                 "BatteryConfig/SpecificationTypeCoinCell": ["CR2450"],
                 "BatteryConfig/SpecificationTypePouchCell": ["CP5022121"],
                 "BatteryConfig/SpecificationMethod": ["1S1P", "1S2P"],
-                "BatteryConfig/Rules": ["CP5022121/1S1P/3500/3500/85%/10"],
+                "BatteryConfig/Rules": ['CP5022121/1S1P/3500/3500/85%/10/Pouch Cell/Standard'],
             }.get(key, [])
 
         self.mock_main_window.config_manager.get_config.side_effect = get_config
@@ -577,7 +578,7 @@ class TestMissingRulesNotice:
                 "BatteryConfig/SpecificationTypeCoinCell": ["CR2450"],
                 "BatteryConfig/SpecificationTypePouchCell": ["CP5022121"],
                 "BatteryConfig/SpecificationMethod": ["1S1P", "1S2P"],
-                "BatteryConfig/Rules": ["CR2450/1S1P/600/550/380/1.0"],
+                "BatteryConfig/Rules": ['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard'],
             }.get(key, [])
 
         self.mock_main_window.config_manager.get_config.side_effect = get_config

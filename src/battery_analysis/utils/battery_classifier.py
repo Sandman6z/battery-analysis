@@ -1,8 +1,6 @@
-"""电池型号分类工具——根据型号名和容量判断电池类型"""
+"""规则字段读取与电池类型序列化；类型归属由 Rules 显式配置。"""
 
 from battery_analysis.utils.constants import BATTERY_TYPE_BASE
-
-DEFAULT_CAPACITY_THRESHOLD = 800  # mAh，低于此值为 Coin Cell
 
 
 def battery_type_code(battery_type: str) -> str:
@@ -12,22 +10,6 @@ def battery_type_code(battery_type: str) -> str:
         if code.casefold() == normalized:
             return code
     raise ValueError(f"Unknown battery type: {battery_type!r}; select a valid Battery Type")
-
-
-def classify_spec(model_name: str, capacity: int = 0) -> str:
-    """根据规格型号名和容量判定电池类型
-
-    判定规则：
-    1. CR 开头 → Coin Cell
-    2. CP 或 CF 开头 → Pouch Cell
-    3. 兜底：容量 >= threshold → Pouch Cell，否则 Coin Cell
-    """
-    upper = model_name.strip().upper()
-    if upper.startswith("CR"):
-        return "Coin Cell"
-    if upper.startswith(("CP", "CF")):
-        return "Pouch Cell"
-    return "Pouch Cell" if capacity >= DEFAULT_CAPACITY_THRESHOLD else "Coin Cell"
 
 
 def extract_spec_name(rule: str) -> str:
@@ -52,14 +34,5 @@ def derive_specifications(rules: list) -> dict:
 
     返回: {"Coin Cell": [...], "Pouch Cell": [...]}，去重、保持首次出现顺序
     """
-    specs: dict = {"Coin Cell": [], "Pouch Cell": []}
-    seen: set = set()
-    for rule in rules:
-        spec_name = extract_spec_name(rule)
-        if not spec_name or spec_name in seen:
-            continue
-        seen.add(spec_name)
-        capacity = extract_capacity(rule)
-        cell_type = classify_spec(spec_name, capacity)
-        specs[cell_type].append(spec_name)
-    return specs
+    from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+    return BatteryTypeManager(rules).specifications()

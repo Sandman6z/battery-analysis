@@ -20,30 +20,15 @@ from __future__ import annotations
 import re
 
 from battery_analysis.utils.battery_classifier import (
-    classify_spec,
     extract_capacity,
     extract_spec_name,
 )
+from battery_analysis.utils.pouch_profiles import HERMES_CURRENTS, pouch_band
 
 # Coin Cell CR2450 标准型档位（Freezer 型 1S2P Pack 同此档）
 COIN_STANDARD_PULSE_CURRENTS = [30, 26, 15, 6]
 # Coin Cell CR2450 Freezer 型单体档位（降额档）
 COIN_FREEZER_SINGLE_PULSE_CURRENTS = [15, 13, 7.5, 3]
-
-# Pouch Cell 容量档位：(QNOM 上限 mAh, 档位)，按顺序取第一个满足 QNOM < 上限的档
-_POUCH_CAPACITY_BANDS = (
-    (1200, [30, 26, 15, 6]),
-    (2000, [60, 30, 15, 6]),
-    (3000, [100, 60, 30, 15, 6]),
-)
-# QNOM >= 3000mAh 档位
-_POUCH_LARGE_PULSE_CURRENTS = [150, 100, 60, 30, 15, 6]
-
-# 特殊型号覆盖：型号名包含关键字时直接取对应档位（CP583083 / CF583083 拼写兼容）
-_MODEL_OVERRIDES = (
-    ("583083", [500, 250, 100, 50, 25]),
-)
-
 
 def normalize_current_levels(values) -> list:
     """将电流档位规整为数值列表
@@ -213,6 +198,7 @@ def lookup_pulse_currents(
     capacity_mah: float = 0,
     spec_method: str = "1S1P",
     is_freezer: bool = False,
+    *, battery_type: str, requirement_profile: str = "Standard",
 ) -> list:
     """按型号/容量/成组方式/冷冻标志查表获取脉冲电流档位
 
@@ -229,12 +215,12 @@ def lookup_pulse_currents(
     if not name:
         return []
 
-    upper = name.upper()
-    for keyword, currents in _MODEL_OVERRIDES:
-        if keyword in upper:
-            return list(currents)
-
-    if classify_spec(name, int(capacity_mah or 0)) == "Coin Cell":
+    from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+    BatteryTypeManager.require_type(battery_type)
+    BatteryTypeManager.require_profile(requirement_profile, battery_type)
+    if requirement_profile == "Hermes":
+        return list(HERMES_CURRENTS)
+    if battery_type == "Coin Cell":
         # Freezer 型单体使用降额档位；1S2P Pack 使用标准档位（§7.1.1.2）
         if is_freezer and (spec_method or "").strip() != "1S2P":
             return list(COIN_FREEZER_SINGLE_PULSE_CURRENTS)
@@ -244,7 +230,4 @@ def lookup_pulse_currents(
     if not capacity_mah or capacity_mah <= 0:
         return []
 
-    for upper_limit, currents in _POUCH_CAPACITY_BANDS:
-        if capacity_mah < upper_limit:
-            return list(currents)
-    return list(_POUCH_LARGE_PULSE_CURRENTS)
+    return list(pouch_band(capacity_mah).currents_ma)

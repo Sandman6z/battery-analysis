@@ -88,6 +88,7 @@ class AppConfigSchema:
 
         # 旧配置残留的存储副本（battery.specifications）静默剥离，其余未知字段仍报错
         battery_data.pop("specifications", None)
+        battery_data.pop("capacityRequirements", None)
 
         return cls(
             version=version,

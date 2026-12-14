@@ -1,0 +1,23 @@
+{
+  "input_path": "../data/CP361730/1_ndax",
+  "output_path": "../outputs/CP361730",
+  "anomaly_policy": "reject",
+  "timeout_seconds": 600,
+  "standard_version": "v2.3+supplier-small-pouch",
+  "test_info": {
+    "battery_type": "Pouch Cell",
+    "construction_method": "Spiral Type",
+    "specification_type": "CP361730",
+    "specification_method": "1S1P",
+    "manufacturer": "REPLACE_WITH_ACTUAL_MANUFACTURER",
+    "batch_date_code": "",
+    "temperature_value": "Room Temperature:23",
+    "datasheet_nominal_capacity": "300",
+    "accelerated_aging": "0",
+    "tester_location": "REPLACE_WITH_ACTUAL_LOCATION",
+    "tested_by": "REPLACE_WITH_ACTUAL_TESTER",
+    "reported_by": "REPLACE_WITH_ACTUAL_REPORTER",
+    "version": "1.0",
+    "requirement_profile": "Standard"
+  }
+}

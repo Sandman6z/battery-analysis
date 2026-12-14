@@ -34,12 +34,24 @@ class ConfigDialog(QW.QDialog):
         self._working_data = copy.deepcopy(raw_data) if isinstance(raw_data, dict) else {}
 
         self.setWindowTitle(_("Configuration"))
-        self.setMinimumSize(760, 560)
+        available = self.screen().availableGeometry()
+        self.setMaximumSize(min(1200, available.width() - 40), min(740, available.height() - 60))
+        self.setMinimumSize(min(860, self.maximumWidth()), min(560, self.maximumHeight()))
+        self.resize(min(1080, self.maximumWidth()), min(560, self.maximumHeight()))
+        # Item-view corners must not clip the bottom row under the application theme.
         self._setup_ui()
         self._populate_data()
+        for view in self.findChildren(QW.QAbstractItemView):
+            if isinstance(view, (QW.QTableWidget, QW.QListWidget)):
+                view.setStyleSheet(view.styleSheet() + "QTableWidget, QListWidget { border: 0px; border-radius: 0px; padding: 2px 2px 6px 2px; } QTableWidget QComboBox { min-width: 0px; padding: 2px 6px; border-radius: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 5px; border: 1px solid #357abd; }")
+        for button in self.findChildren(QW.QPushButton):
+            button.setMinimumHeight(max(30, button.sizeHint().height()))
+            button.setMinimumWidth(button.sizeHint().width())
 
     def _setup_ui(self):
         layout = QW.QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
         # 顶部选项卡（master-detail）
         self._tab_widget = QW.QTabWidget()
@@ -84,8 +96,12 @@ class ConfigDialog(QW.QDialog):
             self._page_battery.collect_data()
             self._page_equipment.collect_data()
             self._page_test.collect_data()
-            self._config_service.replace_all_config(self._working_data)
-            self._config_service.save_config()
+            original = copy.deepcopy(self._config_service.get_config_value(""))
+            if not self._config_service.replace_all_config(self._working_data):
+                raise ValueError("Configuration was rejected; no changes saved")
+            if not self._config_service.save_config():
+                self._config_service.replace_all_config(original)
+                raise OSError("Configuration could not be written; changes were not saved")
             self.accept()
         except Exception as e:
             self.logger.error("Failed to save configuration: %s", e)

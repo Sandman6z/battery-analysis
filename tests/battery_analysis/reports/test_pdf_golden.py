@@ -69,6 +69,7 @@ def make_test_info(spec, construction, method, qnom, required, currents, voltage
         "2026-01-01",
         str(required),
         "OK",
+        "Hermes" if spec in {"CP583083", "CF583083"} else "Standard",
     ]
 
 
@@ -91,15 +92,15 @@ class TestPouchBandsMatchPdf:
     @pytest.mark.parametrize("lower_bound,expected", _BAND_LOWER_BOUNDS)
     def test_band_lower_bound_is_inclusive(self, lower_bound, expected):
         """下限含：QNOM 恰好等于本档下界时进入本档"""
-        assert tuple(lookup_pulse_currents("CPTEST", lower_bound)) == expected
+        assert tuple(lookup_pulse_currents("CPTEST", lower_bound, battery_type='Pouch Cell')) == expected
 
     @pytest.mark.parametrize("capacity,expected", GOLDEN_POUCH_BAND_PROBES)
     def test_band_boundaries(self, capacity, expected):
         """边界开闭：1199→第一档、1200→第二档、2000→第三档、3000→大档"""
-        assert tuple(lookup_pulse_currents("CPTEST", capacity)) == expected
+        assert tuple(lookup_pulse_currents("CPTEST", capacity, battery_type='Pouch Cell')) == expected
 
     def test_large_band_exact(self):
-        assert tuple(lookup_pulse_currents("CPTEST", 3000)) == GOLDEN_POUCH_LARGE_BAND
+        assert tuple(lookup_pulse_currents("CPTEST", 3000, battery_type='Pouch Cell')) == GOLDEN_POUCH_LARGE_BAND
 
     def test_bands_transcribed_constant_order(self):
         # golden 表本身自洽（顺序即查找顺序）
@@ -110,7 +111,7 @@ class TestPouchBandsMatchPdf:
         # 档内探针：取 [lower, upper) 中点，稳落在本档
         lower = {1200: 1, 2000: 1200, 3000: 2000}[upper_limit]
         probe = (upper_limit + lower) // 2
-        assert tuple(lookup_pulse_currents("CPTEST", probe)) == currents
+        assert tuple(lookup_pulse_currents("CPTEST", probe, battery_type='Pouch Cell')) == currents
 
 
 class TestCoinMatchPdf:
@@ -127,7 +128,7 @@ class TestCoinMatchPdf:
 
     def test_freezer_1s2p_uses_standard_currents(self):
         assert (
-            tuple(lookup_pulse_currents("CR2450", 600, "1S2P", is_freezer=True))
+            tuple(lookup_pulse_currents("CR2450", 600, "1S2P", is_freezer=True, battery_type='Coin Cell'))
             == GOLDEN_COIN["freezer_1s2p"]["currents"]
         )
 
@@ -174,7 +175,7 @@ class TestHermesMatchPdf:
 
     @pytest.mark.parametrize("spec", ["CP583083", "CF583083", "cp583083"])
     def test_pulse_override(self, spec):
-        assert tuple(lookup_pulse_currents(spec, 4000)) == GOLDEN_HERMES_PULSE_CURRENTS
+        assert tuple(lookup_pulse_currents(spec, 4000, battery_type='Pouch Cell', requirement_profile="Hermes")) == GOLDEN_HERMES_PULSE_CURRENTS
 
     @pytest.mark.parametrize("spec", ["CP583083", "CF583083"])
     def test_four_expectation_cells(self, spec):

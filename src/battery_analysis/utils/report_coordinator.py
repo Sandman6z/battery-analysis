@@ -31,6 +31,7 @@ from battery_analysis.utils.quality_requirements import (
     build_expectations,
     evaluate_expectations,
     format_failure_remarks,
+    qualification_applicability,
 )
 from battery_analysis.utils.readers.date_parser import parse_test_date
 
@@ -87,17 +88,17 @@ def build_word_replacements(test_info, current_levels, color_names):
 # 本函数提取公共部分，差异由各调用方自行处理。
 
 
-def _require_positive_int(value, label: str) -> int:
+def _require_positive_int(value, label: str, *, allow_fraction=False):
     """解析正整数报告字段；空值/非法值时抛带字段名的 ValueError。
 
     错误信息由 analysis_worker 捕获，经 "Report Generation Error" 弹窗展示，
     字段名帮助用户定位到对应输入框（如 Required Useable Capacity）。
     """
     try:
-        parsed = int(str(value).strip())
+        parsed = float(str(value).strip()) if allow_fraction else int(str(value).strip())
     except (TypeError, ValueError):
         raise ValueError(f"{label} must be a positive integer, got {value!r}") from None
-    if parsed <= 0:
+    if parsed <= 0 or not math.isfinite(parsed):
         raise ValueError(f"{label} must be a positive integer, got {value!r}")
     return parsed
 
@@ -107,13 +108,13 @@ def _capacity_failure_remarks(threshold, minimum, statistic, qnom, cutoff, sampl
     remarks = []
     if not stat_ok:
         remarks.append(
-            f"The expected usable Q(stat) should be more than {int(100 * threshold / qnom)}%, "
+            f"The expected usable Q(stat) should be more than {100 * threshold / qnom:g}%, "
             f"while the actual measured minimum capacity to {cutoff:g}V is "
             f"{math.floor(100 * statistic / qnom)}%."
         )
     if not sample_ok:
         remarks.append(
-            f"The minimum sample capacity should be at least {round(threshold)}mAh, "
+            f"The minimum sample capacity should be at least {threshold:g}mAh, "
             f"while the actual measured minimum capacity to {cutoff:g}V is {round(minimum)}mAh."
         )
     return " ".join(remarks)
@@ -138,6 +139,9 @@ def compute_report_content_base(
               intActualMeasuredCapacityLength, listStrItems, listStrContent,
               strResult, strRemarks, strRequiredUseableCapacityPercentage
     """
+    from battery_analysis.domain.battery_rule import analysis_capacity
+    listTestInfo = list(listTestInfo)
+    listTestInfo[9] = str(analysis_capacity(listTestInfo[0], listTestInfo[8] or listTestInfo[9]))
     # 最大电流位置
     intPosiMaxmA = 0
     for c in range(1, intCurrentLevelNum):
@@ -204,10 +208,11 @@ def compute_report_content_base(
 
     strBatchDateCode = listTestInfo[5] if listTestInfo[5] else "n.a."
     # 空值/非正整数 → 抛带字段名的 ValueError，由 Report Generation Error 弹窗定位
-    intRequiredCapacity = _require_positive_int(listTestInfo[17], "Required Useable Capacity")
+    normative = build_expectations(listTestInfo)
+    intRequiredCapacity = normative[0].threshold_mah
     intQnomCapacity = _require_positive_int(listTestInfo[9], "Calculated Capacity")
     intPassRate = float(intRequiredCapacity / intQnomCapacity)
-    strRequiredUseableCapacityPercentage = f"{int(100 * intPassRate)}%"
+    strRequiredUseableCapacityPercentage = f"{100 * intPassRate:g}%"
 
     [sy, sm, sd] = listBatteryInfo[2][0].split(" ")[0].split("-")
     [ey, em, ed] = listBatteryInfo[2][1].split(" ")[0].split("-")
@@ -222,23 +227,12 @@ def compute_report_content_base(
     # 配置的 9 档超集（2.6V/2.1V 等非 PDF 列）不参与判定。
     # 期望格派生失败时回退到历史判定位置（最高脉冲电流 × 2.25V）。
     expectations = build_expectations(listTestInfo)
-    if not expectations:
-        expectations = [
-            Expectation(
-                current_ma=float(listCurrentLevel[intPosiMaxmA]),
-                # P1：固定 2.25V，不用 intPosi2V25 对应的实际电压——
-                # 若 2.25V 不在档位中，这里会取到 2.6V 并在错误格上执行双条件
-                cutoff_v=_EXPECTATION_CUTOFF_V,
-                threshold_mah=float(intRequiredCapacity),
-                source="legacy",
-            )
-        ]
-    verdicts = evaluate_expectations(stats, listCurrentLevel, listVoltageLevel, expectations)
+    verdicts = evaluate_expectations(stats, listCurrentLevel, listVoltageLevel, expectations, expected_samples=len(listBatteryInfo[1]))
 
     if verdicts:
         # P3 三态聚合：failed → Fail；仅 no_data → Incomplete（绝不聚合 Pass）；否则 Pass
-        no_data = [v for v in verdicts if v.no_data]
-        failed = [v for v in verdicts if not v.passed and not v.no_data]
+        no_data = [v for v in verdicts if v.incomplete]
+        failed = [v for v in verdicts if v.measured_failure]
         if failed:
             strResult = "Fail"
         elif no_data:
@@ -247,7 +241,7 @@ def compute_report_content_base(
             strResult = "Pass"
         remarks = []
         for verdict in verdicts:
-            if verdict.no_data:
+            if verdict.incomplete:
                 remarks.extend(verdict.failure_texts())
             elif not verdict.passed:
                 text = _capacity_failure_remarks(
@@ -265,33 +259,8 @@ def compute_report_content_base(
             labels = ", ".join(v.expectation.label for v in single_samples)
             logger.info("Report judgment audit: single sample at %s: σ=0, µ-2σ equals mean", labels)
     else:
-        # 期望格不在实测档位中：保留原有单点判定（安全网，行为与历史一致）。
-        # P2：保留最小值判据，回退路径只在日志中记录。
-        legacy_min = float(stats["min"][intPosiMaxmA][intPosi2V25])
-        legacy_stat_ok = (
-            listMM2S[intPosiMaxmA][intPosi2V25] / intQnomCapacity >= intPassRate
-        )
-        legacy_sample_ok = legacy_min >= intRequiredCapacity - _MIN_EPSILON
-        logger.warning(
-            "PDF expectation cell(s) %s not present in measured levels "
-            "(currents=%s, voltages=%s); using legacy single-point verdict "
-            "at %s mA / %s V",
-            [e.label for e in expectations],
-            listCurrentLevel,
-            listVoltageLevel,
-            listCurrentLevel[intPosiMaxmA],
-            listVoltageLevel[intPosi2V25],
-        )
-        if legacy_stat_ok and legacy_sample_ok:
-            strResult = "Pass"
-            strRemarks = "OK"
-        else:
-            strResult = "Fail"
-            strRemarks = _capacity_failure_remarks(
-                intRequiredCapacity, legacy_min, listMM2S[intPosiMaxmA][intPosi2V25],
-                intQnomCapacity, float(listVoltageLevel[intPosi2V25]),
-                legacy_sample_ok, legacy_stat_ok,
-            )
+        strResult = "Incomplete"
+        strRemarks = "Required judgment data unavailable; retest required"
 
     measured_expectations = {v.expectation for v in verdicts}
     missing_expectations = [e for e in expectations if e not in measured_expectations]
@@ -301,6 +270,13 @@ def compute_report_content_base(
             for e in missing_expectations
         )
         strRemarks = missing_text if strRemarks == "OK" else f"{strRemarks} {missing_text}"
+        if strResult != "Fail":
+            strResult = "Incomplete"
+
+    applicable, reason = qualification_applicability(listTestInfo)
+    if not applicable:
+        strResult = "NotApplicable"
+        strRemarks = reason + ("; " + strRemarks if strRemarks != "OK" else "")
 
     listStrContent = [
         listTestInfo[0],  # 0
@@ -314,7 +290,7 @@ def compute_report_content_base(
         listTestInfo[10],  # 8
         listTestInfo[8],  # 9
         listTestInfo[9],  # 10
-        listTestInfo[17],  # 11
+        f"{intRequiredCapacity:g}",  # 11: derived normative threshold
         strRequiredUseableCapacityPercentage,  # 12
         None,  # 13
         f"{sd}.{sm}.{sy} - {ed}.{em}.{ey}",  # 14
@@ -326,6 +302,7 @@ def compute_report_content_base(
     ]
 
     return {
+        "intQnomCapacity": intQnomCapacity,
         "intPosiMaxmA": intPosiMaxmA,
         "intPosi2V25": intPosi2V25,
         "intTestProfileStartLine": intTestProfileStartLine,
@@ -361,6 +338,9 @@ class ReportCoordinator:
         if isinstance(listTestInfo, TestInfo):
             listTestInfo = listTestInfo.to_list()
 
+        from battery_analysis.domain.battery_rule import analysis_capacity
+        listTestInfo = list(listTestInfo)
+        listTestInfo[9] = str(analysis_capacity(listTestInfo[0], listTestInfo[8] or listTestInfo[9]))
         self.listTestInfo = listTestInfo
         self.listBatteryInfo = listBatteryInfo
         self._equipment_info = equipment_info or {}
