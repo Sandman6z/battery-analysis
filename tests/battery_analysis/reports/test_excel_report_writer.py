@@ -610,7 +610,8 @@ class TestOverviewVerdictAnnotation:
         info[1] = "Spiral Type"
         info[0] = "Pouch Cell"
         info[2] = "TESTMODEL"
-        info[9] = "2500"
+        info[8] = "2500"
+        info[9] = "999"  # Obsolete independent analysis capacity must not select the band.
         info[17] = "2125"
         return ExcelReportWriter(
             str(tmp_path / "results"), info, copy.deepcopy(SAMPLE_BATTERY_INFO)

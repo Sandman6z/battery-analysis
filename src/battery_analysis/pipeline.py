@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from battery_analysis.domain.battery_rule import nominal_capacity
+from battery_analysis.domain.battery_rule import analysis_capacity, nominal_capacity
 from battery_analysis.domain.test_info import TestInfo
 
 
@@ -27,7 +27,7 @@ class AnalysisJob:
     input_path: str
     output_path: str
     test_info: TestInfo
-    capacity_basis: str | None = None
+    capacity_basis: str | None = None  # Legacy manifests only; cannot override the fixed policy.
     anomaly_policy: str = "reject"
     timeout_seconds: float = 600
     equipment_info: dict = field(default_factory=dict)
@@ -74,13 +74,11 @@ def prepare_job(job: AnalysisJob, *, hash_inputs=True):
     for name in ("specification_type", "specification_method", "manufacturer", "batch_date_code"):
         if re.search(r'[<>:"/\\|?*\x00-\x1f]', str(getattr(info, name))):
             raise ValueError(f"Unsafe filename characters in {name}")
-    for name in ("datasheet_nominal_capacity", "calculation_nominal_capacity"):
-        nominal_capacity(getattr(info, name), name)
-    different = float(info.datasheet_nominal_capacity) != float(info.calculation_nominal_capacity)
-    if job.capacity_basis not in {None, "datasheet", "calculation"} or (different and job.capacity_basis is None):
-        raise ValueError("Different nominal capacities require explicit capacity_basis: datasheet or calculation")
-    if job.capacity_basis == "datasheet":
-        info.calculation_nominal_capacity = info.datasheet_nominal_capacity
+    nominal_capacity(info.datasheet_nominal_capacity, "datasheet_nominal_capacity")
+    if job.capacity_basis not in {None, "datasheet", "calculation"}:
+        raise ValueError("Invalid legacy capacity_basis")
+    # Keep accepting old manifests, but their independent capacity/basis no longer overrides policy.
+    info.calculation_nominal_capacity = str(analysis_capacity(info.battery_type, info.datasheet_nominal_capacity))
     # The recipe records a use-case class, not the actual environmental temperature.
     if ":" not in info.temperature_value:
         raise ValueError("Provide explicit temperature_value, e.g. Room Temperature:23 or Freezer Temperature:-20")
@@ -250,7 +248,7 @@ def run_job(job: AnalysisJob, *, progress_callback=None, decision_callback=None,
                        qualification_applicable=applicable, applicability_reason=applicability_reason,
                        judgment_cells=[asdict(exp) for exp in build_expectations(info)] if applicable else [],
                        reference_judgment_cells=[asdict(exp) for exp in build_expectations(info)],
-                       capacity_basis=job.capacity_basis or "equal nominal capacities", submitted_test_info=asdict(job.test_info),
+                       capacity_basis="Coin 600mAh -> 550mAh; otherwise datasheet", submitted_test_info=asdict(job.test_info),
                        resolved_test_info=asdict(info), warning_summary=getattr(analysis, "warning_summary", ""),
                        test_date=date, result_directory=result_dir.name, word_report=word_path.name)
         (staging / "job-result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

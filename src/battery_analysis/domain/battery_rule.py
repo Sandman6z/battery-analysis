@@ -16,6 +16,13 @@ def nominal_capacity(value, label="Capacity") -> int:
     return int(text)
 
 
+def analysis_capacity(battery_type: str, datasheet) -> int:
+    """User-confirmed engineering basis, not an IEC/PDF derating rule."""
+    BatteryTypeManager.require_type(battery_type)
+    capacity = nominal_capacity(datasheet, "Datasheet capacity")
+    return 550 if battery_type == "Coin Cell" and capacity == 600 else capacity
+
+
 @dataclass(frozen=True)
 class BatteryRule:
     model: str
@@ -34,16 +41,14 @@ class BatteryRule:
             raise ValueError(
                 "Rule must contain exactly 8 fields; '/' is not allowed in model names"
             )
-        model, method, datasheet, calculation, _, _, kind, profile = parts
+        model, method, datasheet, _legacy_calculation, _, _, kind, profile = parts
         if not model or model != model.strip() or re.search(r'[<>:"/\\|?*\x00-\x1f]', model):
             raise ValueError(
                 "Model is required and must not contain filename separators or control characters"
             )
         if not re.fullmatch(r"[1-9][0-9]*S[1-9][0-9]*P", method):
             raise ValueError("Connection must use positive counts, e.g. 1S1P or 1S2P")
-        capacities = []
-        for label, text in (("Datasheet capacity", datasheet), ("Analysis capacity", calculation)):
-            capacities.append(nominal_capacity(text, label))
+        capacities = [nominal_capacity(datasheet, "Datasheet capacity"), analysis_capacity(kind, datasheet)]
         BatteryTypeManager.require_type(kind)
         BatteryTypeManager.require_profile(profile, kind)
         if profile == "Hermes" and min(capacities) < max(row[2] for row in HERMES_REQUIREMENTS):

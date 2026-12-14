@@ -139,6 +139,9 @@ def compute_report_content_base(
               intActualMeasuredCapacityLength, listStrItems, listStrContent,
               strResult, strRemarks, strRequiredUseableCapacityPercentage
     """
+    from battery_analysis.domain.battery_rule import analysis_capacity
+    listTestInfo = list(listTestInfo)
+    listTestInfo[9] = str(analysis_capacity(listTestInfo[0], listTestInfo[8] or listTestInfo[9]))
     # 最大电流位置
     intPosiMaxmA = 0
     for c in range(1, intCurrentLevelNum):
@@ -299,6 +302,7 @@ def compute_report_content_base(
     ]
 
     return {
+        "intQnomCapacity": intQnomCapacity,
         "intPosiMaxmA": intPosiMaxmA,
         "intPosi2V25": intPosi2V25,
         "intTestProfileStartLine": intTestProfileStartLine,
@@ -334,6 +338,9 @@ class ReportCoordinator:
         if isinstance(listTestInfo, TestInfo):
             listTestInfo = listTestInfo.to_list()
 
+        from battery_analysis.domain.battery_rule import analysis_capacity
+        listTestInfo = list(listTestInfo)
+        listTestInfo[9] = str(analysis_capacity(listTestInfo[0], listTestInfo[8] or listTestInfo[9]))
         self.listTestInfo = listTestInfo
         self.listBatteryInfo = listBatteryInfo
         self._equipment_info = equipment_info or {}

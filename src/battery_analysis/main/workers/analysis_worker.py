@@ -48,7 +48,7 @@ class AnalysisWorker(TaskRunner):
             info = self.list_test_info if isinstance(self.list_test_info, TestInfo) else TestInfo.from_list(self.list_test_info)
             result = run_job(AnalysisJob(
                 self.str_input_path, self.str_output_path, info,
-                capacity_basis="calculation", anomaly_policy=self.anomaly_policy,
+                anomaly_policy=self.anomaly_policy,
                 timeout_seconds=self.timeout_seconds, equipment_info=self.equipment_info,
             ), progress_callback=self._emit_progress)
             self.delivered_report_path, self.delivered_result_dir = result["word_path"], result["result_path"]

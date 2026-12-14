@@ -117,7 +117,7 @@ class TestApplySpecificationRules:
                            rules=['CR2450/1S1P/600/550/280/1.0/Coin Cell/Standard',
                                   'CR2450/1S2P/1200/1100/280/1.0/Coin Cell/Standard'])
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_CalculationNominalCapacity.value == "1100"
+        assert mixin.main_window.lineEdit_CalculationNominalCapacity.value == "1200"
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "280"
 
     def test_exact_model_is_not_hidden_by_shorter_prefix(self):

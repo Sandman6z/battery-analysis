@@ -221,7 +221,7 @@ class TestCoinVerdict:
         result = run(self.coin_info(), stats)
         assert result["strResult"] == "Pass"
         assert result["strRemarks"] == "OK"
-        assert result["strRequiredUseableCapacityPercentage"] == "63.3333%"
+        assert result["strRequiredUseableCapacityPercentage"] == "69.0909%"
 
     def test_standard_fail_on_single_sample(self):
         stats = make_stats(4, 9)
@@ -237,7 +237,7 @@ class TestCoinVerdict:
         stats["mm2s"][0][V225_IDX] = 375  # ≤ 380
         result = run(self.coin_info(), stats)
         assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 63.3333%" in result["strRemarks"]
+        assert "The expected usable Q(stat) should be more than 69.0909%" in result["strRemarks"]
 
     def test_freezer_single_cell_judged_at_15ma(self):
         # 冷冻单体：15mA 档（levels[0]=15）× 2.25V，阈值 280
@@ -261,7 +261,7 @@ class TestCoinVerdict:
             currents=(15, 13, 7.5, 3),
         )
         assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 46.6667%" in result["strRemarks"]
+        assert "The expected usable Q(stat) should be more than 50.9091%" in result["strRemarks"]
 
     def test_freezer_1s2p_judged_at_30ma(self):
         # 冷冻 1S2P：PDF §7.1.1.2.5 回到 30mA 标准档，阈值 280
@@ -288,14 +288,14 @@ class TestValueGuard:
         result = run(make_test_info(required=""), make_stats(4, 9))
         assert result["strResult"] == "Fail"
 
-    def test_empty_calculated_capacity_raises_field_named_error(self):
+    def test_empty_datasheet_capacity_raises_field_named_error(self):
         stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Calculation Nominal Capacity"):
+        with pytest.raises(ValueError, match="Datasheet capacity"):
             run(make_test_info(qnom=""), stats)
 
-    def test_zero_calculated_capacity_raises_field_named_error(self):
+    def test_zero_datasheet_capacity_raises_field_named_error(self):
         stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Calculation Nominal Capacity"):
+        with pytest.raises(ValueError, match="Datasheet capacity"):
             run(make_test_info(qnom="0"), stats)
 
     def test_zero_required_capacity_raises_field_named_error(self):

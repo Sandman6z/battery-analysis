@@ -30,8 +30,8 @@ uv run python -m battery_analysis.cli job-a.json job-b.json > batch-result.jsonl
 | `battery_type` | 显式选择 `Coin Cell` 或 `Pouch Cell`，不按型号名字猜测 |
 | `construction_method` | 软包显式选择 `Spiral Type` 或 `Laminate Type`；纽扣不适用 |
 | `specification_type`、`manufacturer`、`specification_method` | 实际型号、厂家和连接方式，不从用户桌面配置读取 |
-| `datasheet_nominal_capacity`、`calculation_nominal_capacity` | 正整数mAh；两者不同时必须明确 `capacity_basis` |
-| `capacity_basis` | `datasheet` 或 `calculation`；前者将规格书容量用于本次计算，原始提交值仍记录在结果中 |
+| `datasheet_nominal_capacity` | 用户提供的规格书容量，正整数mAh；后台自动派生分析容量 |
+| 分析容量策略 | Coin为600mAh时固定用550mAh（用户确认的经验口径）；其他Coin及全部Pouch直接使用规格书容量 |
 | `temperature_value` | 必须明确数值，例如 `Room Temperature:23`、`Room Temperature:0` 或 `Freezer Temperature:-20` |
 | `accelerated_aging` | 老化年数，省略时默认0；任务文件应明确填写实际年数，参考容量门槛的适用性单独记录 |
 | `requirement_profile` | `Standard` 或软包专用 `Hermes`，不通过型号字符串触发 |
@@ -39,6 +39,8 @@ uv run python -m battery_analysis.cli job-a.json job-b.json > batch-result.jsonl
 | `timeout_seconds` | 有限正数；CLI进程边界可中止阻塞中的读取器 |
 
 纽扣电池的 `Standard` 当前表示v2.3中的CR2450测试方案，不能据此宣称覆盖其他所有纽扣规格；型号名称本身不会触发或证明该方案适用。
+
+无需填写`calculation_nominal_capacity`或`capacity_basis`。旧任务中的这两个字段仅兼容读取，不能覆盖固定派生策略。
 
 不要填写百分比或手动构造 `required_usable_capacity`。后台根据明确类型、容量、构造方式和测试方案重新生成判定格。可省略 `current_levels`、`voltage_levels`、`samples_qty`：电流从每个 NDAX 的 `Step.xml` 读取，默认截止电压使用相应规范六档（Hermes七档），样本数从实际文件数量确定。显式提供这些字段时会核对一致性。
 

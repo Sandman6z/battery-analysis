@@ -55,13 +55,12 @@ def test_batch_reports_each_invalid_job_as_json_and_exits_nonzero(tmp_path):
     assert len(rows) == 2 and all(row["status"] == "error" for row in rows)
 
 
-def test_capacity_basis_difference_needs_explicit_selection(tmp_path):
-    import pytest
+def test_pouch_capacity_is_derived_without_user_basis_selection(tmp_path):
     job = job_for(tmp_path)
     job.test_info.datasheet_nominal_capacity = "320"
-    with pytest.raises(ValueError, match="capacity_basis"):
-        prepare_job(job)
-    job.capacity_basis = "datasheet"
-    resolved, _, _ = prepare_job(job)
-    assert resolved.calculation_nominal_capacity == "320"
-    assert resolved.required_usable_capacity == "240"
+    job.test_info.calculation_nominal_capacity = "999"
+    for legacy_basis in (None, "datasheet", "calculation"):
+        job.capacity_basis = legacy_basis
+        resolved, _, _ = prepare_job(job)
+        assert resolved.calculation_nominal_capacity == "320"
+        assert resolved.required_usable_capacity == "240"

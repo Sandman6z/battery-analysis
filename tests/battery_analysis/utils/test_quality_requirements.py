@@ -273,3 +273,15 @@ class TestP4Defensive:
         items[7] = "Freezer Temperature:-20"
         expectations = build_expectations(items)
         assert expectations[0].current_ma == 15.0
+
+
+def test_pouch_uses_datasheet_band_even_when_legacy_analysis_crosses_boundary():
+    from battery_analysis.domain.test_info import TestInfo
+    info = TestInfo(battery_type="Pouch Cell", construction_method="Spiral Type",
+                    specification_type="Any", specification_method="1S1P",
+                    datasheet_nominal_capacity="499", calculation_nominal_capacity="4000")
+    expected = build_expectations(info)[0]
+    assert (expected.current_ma, expected.threshold_mah) == (30, 374.25)
+    info.datasheet_nominal_capacity = "500"
+    expected = build_expectations(info)[0]
+    assert (expected.current_ma, expected.threshold_mah) == (30, 425)

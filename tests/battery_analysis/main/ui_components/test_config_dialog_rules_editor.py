@@ -13,7 +13,7 @@ METHODS = ["1S1P", "1S2P", "2S1P"]
 
 class TestRulesEditorSpecMethodCombo:
     def test_no_editable_percentage_or_construction_column(self):
-        assert len(RULE_COLUMNS) == 6
+        assert len(RULE_COLUMNS) == 5
         assert "Required Useable Capacity" not in RULE_COLUMNS
         assert "Construction" not in RULE_COLUMNS
         assert "Battery Type" not in RULE_COLUMNS
@@ -112,6 +112,7 @@ class TestRulesEditorSpecMethodCombo:
         widget = table.cellWidget(0, SPEC_METHOD_COL)
         assert isinstance(widget, QComboBox)
         widget.setCurrentText("2S1P")
+        table.item(0, 2).setText("300")
         parts = self.editor.rules()[0].split("/")
         assert parts[SPEC_METHOD_COL] == "2S1P"
 
@@ -129,7 +130,7 @@ class TestRulesEditorSpecMethodCombo:
         from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH
         self.editor.set_rules(['Model/1S1P/300/300//1/Pouch Cell/Standard'])
         table = self.editor._table_pouch
-        editor = table.itemDelegateForColumn(3).createEditor(table, None, table.model().index(0, 3))
+        editor = table.itemDelegateForColumn(2).createEditor(table, None, table.model().index(0, 2))
         for value in ["-1", "1.5", "nan", "1e3", str(MAX_CAPACITY_MAH + 1)]:
             assert editor.validator().validate(value, 0)[0] != QValidator.State.Acceptable
         assert editor.validator().validate("500", 0)[0] == QValidator.State.Acceptable
@@ -138,10 +139,10 @@ class TestRulesEditorSpecMethodCombo:
         from PyQt6.QtCore import Qt
         self.editor.set_rules(['Model/1S1P/300/300//999/Pouch Cell/Standard'])
         table = self.editor._table_pouch
-        assert table.item(0, 4).text() == "1"
-        assert not table.item(0, 4).flags() & Qt.ItemFlag.ItemIsEditable
-        table.item(0, 3).setText("500")
-        assert table.item(0, 4).text() == "2"
+        assert table.item(0, 3).text() == "1"
+        assert not table.item(0, 3).flags() & Qt.ItemFlag.ItemIsEditable
+        table.item(0, 2).setText("500")
+        assert table.item(0, 3).text() == "2"
         assert self.editor.rules()[0].split('/')[5] == '999'  # Hidden legacy metadata only.
 
     def test_scheme_is_closed_choice_and_survives_row_removal(self):
@@ -149,10 +150,10 @@ class TestRulesEditorSpecMethodCombo:
                                'B/1S1P/4000/4000//10/Pouch Cell/Standard'])
         table = self.editor._table_pouch
         table.removeRow(0)
-        combo = table.cellWidget(0, 5)
+        combo = table.cellWidget(0, 4)
         assert not combo.isEditable()
         combo.setCurrentIndex(combo.findData("Hermes"))
-        assert table.item(0, 4).text() == "50"
+        assert table.item(0, 3).text() == "50"
         assert self.editor.rules()[0].endswith('/Hermes')
 
     def test_nameless_partial_row_is_not_silently_discarded(self):
@@ -219,7 +220,7 @@ class TestRulesEditorSpecMethodCombo:
         QTest.qWait(20)
         table = self.editor._table_pouch
         for value in ('0', '2147483648', ''):
-            table.editItem(table.item(0, 3))
+            table.editItem(table.item(0, 2))
             QTest.qWait(10)
             line = next(w for w in table.findChildren(QLineEdit) if w.isVisible())
             QTest.keyClick(line, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
@@ -227,7 +228,7 @@ class TestRulesEditorSpecMethodCombo:
             QTest.keyClicks(line, value)
             QTest.keyClick(line, Qt.Key.Key_Return)
             QTest.qWait(10)
-            assert table.item(0, 3).text() == value
+            assert table.item(0, 2).text() == value
             with pytest.raises(ValueError, match='capacity'):
                 validate_rules(self.editor.rules())
         self.editor.close()
@@ -259,3 +260,12 @@ class TestRulesEditorSpecMethodCombo:
         table = self.editor._active_table()
         assert table.horizontalHeader().length() == table.viewport().width()
         self.editor.close()
+
+    def test_hidden_analysis_capacity_is_derived_on_save_and_after_move(self):
+        self.editor.set_rules(['A/1S1P/600/999//1/Pouch Cell/Standard'])
+        assert all('Analysis' not in label for label in RULE_COLUMNS)
+        assert self.editor.rules()[0].split('/')[3] == '600'
+        self.editor._tabs.setCurrentIndex(1)
+        self.editor._table_pouch.selectRow(0)
+        self.editor._move_rows(self.editor._table_coin)
+        assert self.editor.rules()[0].split('/')[3] == '550'

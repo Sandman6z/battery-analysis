@@ -14,6 +14,8 @@ import logging
 # 第三方库导入
 import PyQt6.QtWidgets as QW
 
+from battery_analysis.domain.battery_rule import analysis_capacity
+
 # 本地应用/库导入
 from battery_analysis.domain.test_info import TestInfo
 from battery_analysis.i18n.language_manager import _
@@ -85,7 +87,6 @@ class AnalysisRunner:
         job = AnalysisJob(
             self.main_window.lineEdit_InputPath.text(),
             self.main_window.lineEdit_OutputPath.text(), self._prepare_test_info(),
-            capacity_basis="calculation",
         )
         info, files, _ = prepare_job(job, hash_inputs=False)
         self.main_window.listCurrentLevel = info.current_levels
@@ -194,7 +195,7 @@ class AnalysisRunner:
             samples_qty=self.main_window.lineEdit_SamplesQty.text(),
             temperature_value=temperature_value,
             datasheet_nominal_capacity=self.main_window.lineEdit_DatasheetNominalCapacity.text(),
-            calculation_nominal_capacity=self.main_window.lineEdit_CalculationNominalCapacity.text(),
+            calculation_nominal_capacity=str(analysis_capacity(battery_type, self.main_window.lineEdit_DatasheetNominalCapacity.text())),
             accelerated_aging=str(self.main_window.spinBox_AcceleratedAging.value()),
             tester_location=self.main_window.comboBox_TesterLocation.currentText(),
             tested_by=self.main_window.comboBox_TestedBy.currentText(),

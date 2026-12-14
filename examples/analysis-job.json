@@ -1,7 +1,6 @@
 {
   "input_path": "../data/CP361730/1_ndax",
   "output_path": "../outputs/CP361730",
-  "capacity_basis": "datasheet",
   "anomaly_policy": "reject",
   "timeout_seconds": 600,
   "standard_version": "v2.3+supplier-small-pouch",
@@ -14,7 +13,6 @@
     "batch_date_code": "",
     "temperature_value": "Room Temperature:23",
     "datasheet_nominal_capacity": "300",
-    "calculation_nominal_capacity": "300",
     "accelerated_aging": "0",
     "tester_location": "REPLACE_WITH_ACTUAL_LOCATION",
     "tested_by": "REPLACE_WITH_ACTUAL_TESTER",

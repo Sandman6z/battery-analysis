@@ -51,7 +51,7 @@ class WordOverviewMixin:
             self.listTestInfoForReplace[10] = "Fail"
         self.listTestInfoForReplace[9] = base["strRequiredUseableCapacityPercentage"]
         self.listTestInfoForReplace[7] = (
-            f"{math.floor(100 * stats['mm2s'][base['intPosiMaxmA']][base['intPosi2V25']] / int(self.listTestInfo[9]))}%"
+            f"{math.floor(100 * stats['mm2s'][base['intPosiMaxmA']][base['intPosi2V25']] / base["intQnomCapacity"])}%"
         )
 
         return {

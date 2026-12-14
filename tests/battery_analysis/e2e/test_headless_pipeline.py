@@ -29,7 +29,9 @@ def bundle_hashes(path):
 
 
 def test_real_binary_to_all_report_formats(tmp_path):
-    result = run_job(job_for(tmp_path))
+    job = job_for(tmp_path)
+    job.test_info.calculation_nominal_capacity = "4000"  # Obsolete value cannot change the 300mAh band.
+    result = run_job(job)
     assert result['status'] == 'completed'
     assert result['qualification'] == 'Pass'
     assert result['resolved_test_info']['current_levels'] == [30, 26, 15, 6]

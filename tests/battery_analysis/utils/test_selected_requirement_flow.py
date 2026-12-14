@@ -19,7 +19,8 @@ def test_manual_selection_and_capacity_override_legacy_rule(qnom, construction, 
     window.comboBox_Specification_Method.currentText.return_value = "1S1P"
     window.comboBox_BatteryType.currentText.return_value = "Pouch Cell"
     window.comboBox_ConstructionMethod.currentText.return_value = construction
-    window.lineEdit_CalculationNominalCapacity.text.return_value = str(qnom)
+    window.lineEdit_DatasheetNominalCapacity.text.return_value = str(qnom)
+    window.lineEdit_CalculationNominalCapacity.text.return_value = "999"
     window.lineEdit_RequiredUseableCapacity.text.return_value = "1"
     window.config_manager.get_config.return_value = [f"arbitrary/1S1P/{qnom}/{qnom}/1%/1/Pouch Cell/Standard"]
     info = AnalysisRunner(window)._prepare_test_info()

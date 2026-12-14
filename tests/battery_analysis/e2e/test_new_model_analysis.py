@@ -306,8 +306,8 @@ class TestFullReport:
         out = run_report(ti, bi)
         assert out["strResult"] == "Fail"
         assert out["strRemarks"] == (
-            "The expected usable Q(stat) should be more than 63.3333%, "
-            "while the actual measured minimum capacity to 2.25V is 63%."
+            "The expected usable Q(stat) should be more than 69.0909%, "
+            "while the actual measured minimum capacity to 2.25V is 69%."
         )
 
     def test_missing_required_level_is_incomplete(self):

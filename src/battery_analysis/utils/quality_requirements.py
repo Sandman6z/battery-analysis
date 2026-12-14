@@ -23,6 +23,7 @@ import math
 import re
 from dataclasses import dataclass
 
+from battery_analysis.domain.battery_rule import analysis_capacity
 from battery_analysis.utils.battery_type_manager import BatteryTypeManager
 from battery_analysis.utils.pouch_profiles import HERMES_REQUIREMENTS, pouch_band
 from battery_analysis.utils.pulse_currents import (
@@ -205,7 +206,7 @@ def build_expectations(list_test_info) -> list[Expectation]:
     spec_method = str(ti[3] or "").strip()
     if not spec_method:
         raise ValueError("Specification Method is required")
-    qnom = _to_float(ti[9])
+    qnom = analysis_capacity(battery_type, ti[8] or ti[9])
     if not math.isfinite(qnom) or qnom <= 0:
         raise ValueError("Calculation Nominal Capacity must be finite and positive")
 

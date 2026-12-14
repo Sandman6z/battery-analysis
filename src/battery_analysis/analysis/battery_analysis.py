@@ -221,7 +221,7 @@ class BatteryAnalysis:
             if self.listTestInfo[8] and self.listTestInfo[9] and str(self.listTestInfo[8]) != str(self.listTestInfo[9]):
                 self.anomalies.append({"file": "<batch>", "type": "capacity_basis_difference",
                                        "datasheet_mah": self.listTestInfo[8], "calculation_mah": self.listTestInfo[9],
-                                       "reason": "Existing judgment rules use Calculation Nominal Capacity; values were not changed"})
+                                       "reason": "Confirmed engineering policy: Coin Cell 600mAh uses 550mAh for analysis"})
             structural = []
             ordinary_missing: list[dict[str, Any]] = []
             for anomaly in self.anomalies:

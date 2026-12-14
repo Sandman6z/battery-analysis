@@ -13,7 +13,7 @@ def test_shipped_rules_are_valid():
 @pytest.mark.parametrize(
     "value", ["0", "-1", "1.5", "nan", "inf", "1e3", "", "2147483648", "9" * 100]
 )
-@pytest.mark.parametrize("column", [2, 3])
+@pytest.mark.parametrize("column", [2])
 def test_capacity_rejects_invalid_input(value, column):
     parts = BASE.split("/")
     parts[column] = value
@@ -63,3 +63,12 @@ def test_runtime_rule_selection_rejects_duplicate_rows():
     from battery_analysis.utils.battery_type_manager import BatteryTypeManager
     with pytest.raises(ValueError, match="duplicates"):
         BatteryTypeManager([BASE, BASE]).profile_for("Model", "1S1P")
+
+
+@pytest.mark.parametrize("kind,nominal,expected", [
+    ("Coin Cell", 600, 550), ("Coin Cell", 599, 599), ("Coin Cell", 601, 601),
+    ("Pouch Cell", 600, 600), ("Pouch Cell", 300, 300), ("Pouch Cell", 500, 500),
+])
+def test_confirmed_capacity_policy_overrides_legacy_field(kind, nominal, expected):
+    rule = BatteryRule.parse(f"A/1S1P/{nominal}/999//1/{kind}/Standard")
+    assert rule.calculation_mah == expected
