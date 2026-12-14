@@ -1,7 +1,7 @@
 """Rules 表格编辑器（按 Coin Cell / Pouch Cell 分栏）"""
 
 from PyQt6 import QtWidgets as QW
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QIntValidator
 
 from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH
@@ -10,6 +10,52 @@ from battery_analysis.main.ui_components.config_dialog.constants import (
     SPEC_METHOD_COL,
 )
 from battery_analysis.utils.pouch_profiles import pouch_band
+
+
+class _RulesTable(QW.QTableWidget):
+    """Fit columns after Qt has applied the actual theme font and viewport size."""
+
+    def __init__(self):
+        super().__init__(0, len(RULE_COLUMNS))
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self._fit_columns)
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            if hasattr(self, "_fit_timer"):
+                self._fit_timer.start(0)
+        return result
+
+    def viewportEvent(self, event):
+        result = super().viewportEvent(event)
+        if event.type() == QEvent.Type.Resize and hasattr(self, "_fit_timer"):
+            self._fit_timer.start(0)
+        return result
+
+    def _fit_columns(self):
+        header = self.horizontalHeader()
+        metrics = header.fontMetrics()
+        widths = []
+        lines = 1
+        for col in range(self.columnCount()):
+            item = self.horizontalHeaderItem(col)
+            if item is None:
+                return
+            labels = item.text().splitlines()
+            lines = max(lines, len(labels))
+            width = max(metrics.horizontalAdvance(text) for text in labels) + 28
+            for row in range(self.rowCount()):
+                combo = self.cellWidget(row, col)
+                if isinstance(combo, QW.QComboBox):
+                    width = max(width, max((combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0) + 48)
+            widths.append(max(100, width))
+        extra = max(0, self.viewport().width() - sum(widths))
+        share, remainder = divmod(extra, len(widths))
+        for col, width in enumerate(widths):
+            self.setColumnWidth(col, width + share + (1 if col < remainder else 0))
+        header.setFixedHeight(lines * metrics.height() + 18)
 
 
 class _CapacityDelegate(QW.QStyledItemDelegate):
@@ -91,14 +137,14 @@ class _RulesEditor(QW.QGroupBox):
 
     @staticmethod
     def _make_table() -> QW.QTableWidget:
-        table = QW.QTableWidget(0, len(RULE_COLUMNS))
+        table = _RulesTable()
         table.setHorizontalHeaderLabels(RULE_COLUMNS)
         vertical_header = table.verticalHeader()
         horizontal_header = table.horizontalHeader()
         if vertical_header is not None:
             vertical_header.hide()
         if horizontal_header is not None:
-            horizontal_header.setStretchLastSection(True)
+            horizontal_header.setStretchLastSection(False)
         table.setSelectionBehavior(QW.QAbstractItemView.SelectionBehavior.SelectRows)
         table.setMinimumHeight(230)
         table.verticalHeader().setDefaultSectionSize(36)

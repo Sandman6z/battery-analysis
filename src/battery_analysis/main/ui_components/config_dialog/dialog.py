@@ -13,6 +13,7 @@ from battery_analysis.main.ui_components.config_dialog.battery_config_page impor
     _BatteryConfigPage,
 )
 from battery_analysis.main.ui_components.config_dialog.equipment_page import _EquipmentPage
+from battery_analysis.main.ui_components.config_dialog.rules_editor import _RulesTable
 from battery_analysis.main.ui_components.config_dialog.test_config_page import _TestConfigPage
 from battery_analysis.utils.config_defaults import DEFAULT_CONFIG
 
@@ -44,7 +45,7 @@ class ConfigDialog(QW.QDialog):
         for view in self.findChildren(QW.QAbstractItemView):
             if isinstance(view, (QW.QTableWidget, QW.QListWidget)):
                 view.setStyleSheet(view.styleSheet() + "QTableWidget, QListWidget { border: 0px; border-radius: 0px; padding: 4px 4px 10px 4px; } QTableWidget QComboBox { min-width: 0px; padding: 3px 6px; border-radius: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 5px; border: 1px solid #357abd; }")
-            if isinstance(view, QW.QTableWidget):
+            if isinstance(view, QW.QTableWidget) and not isinstance(view, _RulesTable):
                 metrics = QFontMetrics(view.horizontalHeader().font())
                 for column in range(view.columnCount()):
                     label = view.horizontalHeaderItem(column)

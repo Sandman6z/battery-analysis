@@ -3,9 +3,9 @@
 RULE_COLUMNS = [
     "Specification",
     "Spec Method",
-    "Datasheet Capacity (mAh)",
-    "Analysis Capacity (mAh)",
-    "Reference CC (mA)",
+    "Datasheet Capacity\n(mAh)",
+    "Analysis Capacity\n(mAh)",
+    "Reference CC\n(mA)",
     "Requirement Scheme",
 ]
 

@@ -231,3 +231,31 @@ class TestRulesEditorSpecMethodCombo:
             with pytest.raises(ValueError, match='capacity'):
                 validate_rules(self.editor.rules())
         self.editor.close()
+
+    def test_headers_refit_after_show_resize_and_font_change(self):
+        import os
+
+        from PyQt6.QtGui import QFont, QFontDatabase
+        from PyQt6.QtTest import QTest
+        self.editor.set_rules(['A/1S1P/300/300//1/Pouch Cell/Standard'])
+        if os.name == "nt" and QApplication.instance().platformName() == "offscreen":
+            assert QFontDatabase.addApplicationFont(os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", "segoeui.ttf")) >= 0
+        self.editor.resize(1100, 500)
+        self.editor.show()
+        for font_size in (10, 14):
+            self.editor.setFont(QFont('Segoe UI', font_size))
+            for tab in (0, 1, 2):
+                self.editor._tabs.setCurrentIndex(tab)
+                QTest.qWait(20)
+                table = self.editor._active_table()
+                header = table.horizontalHeader()
+                metrics = header.fontMetrics()
+                for col in range(table.columnCount()):
+                    lines = table.horizontalHeaderItem(col).text().splitlines()
+                    assert table.columnWidth(col) >= max(metrics.horizontalAdvance(line) for line in lines) + 24
+                assert header.height() >= metrics.height() * 2 + 16
+        self.editor.resize(1250, 500)
+        QTest.qWait(20)
+        table = self.editor._active_table()
+        assert table.horizontalHeader().length() == table.viewport().width()
+        self.editor.close()
