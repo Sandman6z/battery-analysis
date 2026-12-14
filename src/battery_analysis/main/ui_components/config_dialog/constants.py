@@ -1,7 +1,7 @@
 """配置对话框共享常量（Rules 表格列定义）"""
 
 RULE_COLUMNS = [
-    "Specification",
+    "Model",
     "Spec Method",
     "Datasheet Capacity\n(mAh)",
     "Reference CC\n(mA)",

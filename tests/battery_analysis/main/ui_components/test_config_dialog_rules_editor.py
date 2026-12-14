@@ -254,7 +254,7 @@ class TestRulesEditorSpecMethodCombo:
                 for col in range(table.columnCount()):
                     lines = table.horizontalHeaderItem(col).text().splitlines()
                     assert table.columnWidth(col) >= max(metrics.horizontalAdvance(line) for line in lines) + 24
-                assert header.height() >= metrics.height() * 2 + 16
+                assert header.height() >= metrics.height() * max(len(table.horizontalHeaderItem(c).text().splitlines()) for c in range(table.columnCount())) + 12
         self.editor.resize(1250, 500)
         QTest.qWait(20)
         table = self.editor._active_table()

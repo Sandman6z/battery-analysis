@@ -1,10 +1,11 @@
 """Rules 表格编辑器（按 Coin Cell / Pouch Cell 分栏）"""
 
 from PyQt6 import QtWidgets as QW
-from PyQt6.QtCore import QEvent, Qt, QTimer
+from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QIntValidator
 
 from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH, analysis_capacity
+from battery_analysis.main.ui_components.config_dialog.config_table import _ConfigTable
 from battery_analysis.main.ui_components.config_dialog.constants import (
     RULE_COLUMNS,
     SPEC_METHOD_COL,
@@ -12,50 +13,9 @@ from battery_analysis.main.ui_components.config_dialog.constants import (
 from battery_analysis.utils.pouch_profiles import pouch_band
 
 
-class _RulesTable(QW.QTableWidget):
-    """Fit columns after Qt has applied the actual theme font and viewport size."""
-
+class _RulesTable(_ConfigTable):
     def __init__(self):
-        super().__init__(0, len(RULE_COLUMNS))
-        self._fit_timer = QTimer(self)
-        self._fit_timer.setSingleShot(True)
-        self._fit_timer.timeout.connect(self._fit_columns)
-
-    def event(self, event):
-        result = super().event(event)
-        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.FontChange, QEvent.Type.StyleChange):
-            if hasattr(self, "_fit_timer"):
-                self._fit_timer.start(0)
-        return result
-
-    def viewportEvent(self, event):
-        result = super().viewportEvent(event)
-        if event.type() == QEvent.Type.Resize and hasattr(self, "_fit_timer"):
-            self._fit_timer.start(0)
-        return result
-
-    def _fit_columns(self):
-        header = self.horizontalHeader()
-        metrics = header.fontMetrics()
-        widths = []
-        lines = 1
-        for col in range(self.columnCount()):
-            item = self.horizontalHeaderItem(col)
-            if item is None:
-                return
-            labels = item.text().splitlines()
-            lines = max(lines, len(labels))
-            width = max(metrics.horizontalAdvance(text) for text in labels) + 28
-            for row in range(self.rowCount()):
-                combo = self.cellWidget(row, col)
-                if isinstance(combo, QW.QComboBox):
-                    width = max(width, max((combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0) + 48)
-            widths.append(max(100, width))
-        extra = max(0, self.viewport().width() - sum(widths))
-        share, remainder = divmod(extra, len(widths))
-        for col, width in enumerate(widths):
-            self.setColumnWidth(col, width + share + (1 if col < remainder else 0))
-        header.setFixedHeight(lines * metrics.height() + 18)
+        super().__init__(RULE_COLUMNS)
 
 
 class _CapacityDelegate(QW.QStyledItemDelegate):
@@ -88,8 +48,8 @@ class _RulesEditor(QW.QGroupBox):
         super().__init__(title)
         self._methods: list[str] = []
         vbox = QW.QVBoxLayout(self)
-        vbox.setSpacing(12)
-        vbox.setContentsMargins(12, 18, 12, 12)
+        vbox.setSpacing(8)
+        vbox.setContentsMargins(10, 20, 10, 10)
 
         # 分栏形式与 Specifications 一致：Coin Cell / Pouch Cell
         self._tabs = QW.QTabWidget()
@@ -97,13 +57,12 @@ class _RulesEditor(QW.QGroupBox):
         self._table_pouch = self._make_table()
         self._tabs.addTab(self._table_coin, "Coin Cell")
         self._tabs.addTab(self._table_pouch, "Pouch Cell")
-        self._tabs.setMinimumHeight(180)
+        self.setSizePolicy(QW.QSizePolicy.Policy.Expanding, QW.QSizePolicy.Policy.Maximum)
         vbox.addWidget(self._tabs)
         self._table_unassigned = self._make_table()
         self._tabs.addTab(self._table_unassigned, "Unassigned (move to correct type)")
         self._tables = [self._table_coin, self._table_pouch, self._table_unassigned]
-        note = QW.QLabel("Model names are labels. Select actual category and construction in the main window. "
-                           "Coin 600mAh uses a 550mAh analysis basis; pouch uses the datasheet capacity. Reference CC is read-only.")
+        note = QW.QLabel("Analysis: Coin 600 → 550mAh; Pouch = datasheet. Choose actual type/construction in the main window.")
         note.setWordWrap(True)
         vbox.addWidget(note)
         for table in self._tables:
@@ -146,10 +105,7 @@ class _RulesEditor(QW.QGroupBox):
         if horizontal_header is not None:
             horizontal_header.setStretchLastSection(False)
         table.setSelectionBehavior(QW.QAbstractItemView.SelectionBehavior.SelectRows)
-        table.setMinimumHeight(230)
-        table.verticalHeader().setDefaultSectionSize(36)
         table.setVerticalScrollMode(QW.QAbstractItemView.ScrollMode.ScrollPerItem)
-        table.horizontalHeader().setMinimumSectionSize(100)
         for column, width in enumerate((180, 115, 190, 135, 140)):
             table.setColumnWidth(column, width)
         for column in (2,):
@@ -186,6 +142,8 @@ class _RulesEditor(QW.QGroupBox):
     def _make_method_combo(self, value: str) -> QW.QComboBox:
         combo = QW.QComboBox()
         combo.setEditable(False)
+        combo.setSizeAdjustPolicy(QW.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(0)
         combo.addItems(self._methods)
         if value:
             idx = combo.findText(value)
@@ -268,7 +226,7 @@ class _RulesEditor(QW.QGroupBox):
 
     def _set_profile_combo(self, table, row, value):
         combo = QW.QComboBox()
-        choices = [("Generic pouch (capacity bands)", "Standard"), ("Hermes (dedicated spiral)", "Hermes")] if table is self._table_pouch else [("CR2450 standard / freezer", "Standard")]
+        choices = [("Generic pouch", "Standard"), ("Hermes (spiral)", "Hermes")] if table is self._table_pouch else [("CR2450 normal / freezer", "Standard")]
         if table is self._table_unassigned:
             choices = [("Unassigned: move to a category", value)]
             combo.setEnabled(False)

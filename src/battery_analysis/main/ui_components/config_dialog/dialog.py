@@ -6,14 +6,12 @@ import copy
 import logging
 
 from PyQt6 import QtWidgets as QW
-from PyQt6.QtGui import QFontMetrics
 
 from battery_analysis.i18n.language_manager import _
 from battery_analysis.main.ui_components.config_dialog.battery_config_page import (
     _BatteryConfigPage,
 )
 from battery_analysis.main.ui_components.config_dialog.equipment_page import _EquipmentPage
-from battery_analysis.main.ui_components.config_dialog.rules_editor import _RulesTable
 from battery_analysis.main.ui_components.config_dialog.test_config_page import _TestConfigPage
 from battery_analysis.utils.config_defaults import DEFAULT_CONFIG
 
@@ -37,29 +35,23 @@ class ConfigDialog(QW.QDialog):
 
         self.setWindowTitle(_("Configuration"))
         available = self.screen().availableGeometry()
-        self.setMinimumSize(min(1080, available.width() - 40), min(680, available.height() - 60))
-        self.resize(min(1380, available.width() - 40), min(900, available.height() - 60))
+        self.setMaximumSize(min(1200, available.width() - 40), min(740, available.height() - 60))
+        self.setMinimumSize(min(860, self.maximumWidth()), min(560, self.maximumHeight()))
+        self.resize(min(1080, self.maximumWidth()), min(560, self.maximumHeight()))
         # Item-view corners must not clip the bottom row under the application theme.
         self._setup_ui()
         self._populate_data()
         for view in self.findChildren(QW.QAbstractItemView):
             if isinstance(view, (QW.QTableWidget, QW.QListWidget)):
-                view.setStyleSheet(view.styleSheet() + "QTableWidget, QListWidget { border: 0px; border-radius: 0px; padding: 4px 4px 10px 4px; } QTableWidget QComboBox { min-width: 0px; padding: 3px 6px; border-radius: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 5px; border: 1px solid #357abd; }")
-            if isinstance(view, QW.QTableWidget) and not isinstance(view, _RulesTable):
-                metrics = QFontMetrics(view.horizontalHeader().font())
-                for column in range(view.columnCount()):
-                    label = view.horizontalHeaderItem(column)
-                    if label is not None:
-                        width = max(metrics.horizontalAdvance(line) for line in label.text().splitlines()) + 28
-                        for row in range(view.rowCount()):
-                            combo = view.cellWidget(row, column)
-                            if isinstance(combo, QW.QComboBox):
-                                text_width = max((combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0)
-                                width = max(width, text_width + 64)
-                        view.setColumnWidth(column, max(view.columnWidth(column), width))
+                view.setStyleSheet(view.styleSheet() + "QTableWidget, QListWidget { border: 0px; border-radius: 0px; padding: 2px 2px 6px 2px; } QTableWidget QComboBox { min-width: 0px; padding: 2px 6px; border-radius: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 5px; border: 1px solid #357abd; }")
+        for button in self.findChildren(QW.QPushButton):
+            button.setMinimumHeight(max(30, button.sizeHint().height()))
+            button.setMinimumWidth(button.sizeHint().width())
 
     def _setup_ui(self):
         layout = QW.QVBoxLayout(self)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
 
         # 顶部选项卡（master-detail）
         self._tab_widget = QW.QTabWidget()
