@@ -188,7 +188,7 @@ class ConfigManager:
 
             for rule in rules:
                 rule_parts = rule.split("/")
-                if rule_parts[0] == specification_type or rule_parts[0] in specification_type:
+                if rule_parts[0] == specification_type:
                     # CC 电流只从当前规格匹配的规则取（rule_parts[5]，单位 mA），
                     # 且仅在文件名未解析到时兜底，避免拿到其他型号的值
                     if len(rule_parts) > 5 and not self.main_window.cc_current:

@@ -92,8 +92,8 @@ class TestSpecListsDeriveFromRules:
         def _fake_get(key, default=None):
             if key == "battery.rules":
                 return [
-                    "CR2450/1S1P/600/550/380/1.0",
-                    "CF583083/1S1P/4000/4000/80%/5.0",
+                    'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+                    'CF583083/1S1P/4000/4000/80%/5.0/Pouch Cell/Hermes',
                 ]
             return default
 

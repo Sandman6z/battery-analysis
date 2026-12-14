@@ -410,7 +410,8 @@ class DataProcessor:
             # 冷冻型识别：统一入口 is_freezer_context（文件名/规则/required OR 语义，
             # 与 quality_requirements 报告侧、temperature_handler 口径同步）
             is_freezer = is_freezer_context(filename=filename, rules=rules, spec_name=spec_name)
-            return lookup_pulse_currents(spec_name, capacity, spec_method, is_freezer)
+            from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+            return lookup_pulse_currents(spec_name, capacity, spec_method, is_freezer, battery_type=BatteryTypeManager(rules).type_for(spec_name), requirement_profile=BatteryTypeManager(rules).profile_for(spec_name, spec_method))
         except Exception as e:
             self.logger.warning("Failed to lookup pulse currents from table: %s", e)
             return []

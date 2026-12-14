@@ -5,6 +5,7 @@ v4 迁移（移除 battery.specifications 存储副本，改为读取时从 rule
 和 v5 迁移（默认规则对齐 BatteryQualityRequirements_v2.3 §7.1.1）。
 """
 
+from battery_analysis.utils.battery_type_manager import migrate_rule_types
 from battery_analysis.utils.config_migration import (
     CURRENT_CONFIG_VERSION,
     run_migrations,
@@ -12,8 +13,8 @@ from battery_analysis.utils.config_migration import (
 
 
 class TestVersion:
-    def test_current_version_is_5(self):
-        assert CURRENT_CONFIG_VERSION == 5
+    def test_current_version_is_9(self):
+        assert CURRENT_CONFIG_VERSION == 10
 
 
 class TestMigrateV3OrphanKeys:
@@ -32,7 +33,7 @@ class TestMigrateV3OrphanKeys:
         config = {"version": 2, "battery": {}, "test": {"locations": ["loc1"]}}
         result = run_migrations(config)
         assert result["test"] == {"locations": ["loc1"]}
-        assert result["battery"] == {}
+        assert "capacityRequirements" not in result["battery"]
 
     def test_already_migrated_config_skipped(self):
         config = {"version": CURRENT_CONFIG_VERSION, "keep": 1}
@@ -62,13 +63,13 @@ class TestMigrateV4DerivedSpecs:
         }
         result = run_migrations(config)
         assert "specifications" not in result["battery"]
-        assert result["battery"]["rules"] == ["CR2450/1S1P/600/550/380/1.0"]
+        assert result["battery"]["rules"] == migrate_rule_types(["CR2450/1S1P/600/550/380/1.0", "CP361730/1S1P/300/300/75%/1"])
         assert result["version"] == CURRENT_CONFIG_VERSION
 
     def test_battery_without_specifications_untouched(self):
         config = {"version": 3, "battery": {"rules": ["CR2450/1S1P/600/550/380/1.0"]}}
         result = run_migrations(config)
-        assert result["battery"] == {"rules": ["CR2450/1S1P/600/550/380/1.0"]}
+        assert result["battery"]["rules"] == migrate_rule_types(["CR2450/1S1P/600/550/380/1.0", "CP361730/1S1P/300/300/75%/1"])
         assert result["version"] == CURRENT_CONFIG_VERSION
 
 
@@ -89,7 +90,7 @@ class TestMigrateV5PdfRules:
     def test_old_default_rules_replaced(self):
         config = {"version": 4, "battery": {"rules": list(self.OLD_DEFAULTS)}}
         result = run_migrations(config)
-        assert result["battery"]["rules"] == self.NEW_DEFAULTS
+        assert result["battery"]["rules"] == migrate_rule_types([*self.NEW_DEFAULTS, "CP361730/1S1P/300/300/75%/1"])
         assert result["version"] == CURRENT_CONFIG_VERSION
 
     def test_user_modified_rules_kept(self):
@@ -97,13 +98,17 @@ class TestMigrateV5PdfRules:
         custom = "CP224642A/1S1P/920/920/70%/3.0"
         config = {"version": 4, "battery": {"rules": [custom, "CR2450/1S1P/600/550/380/1.0"]}}
         result = run_migrations(config)
-        assert result["battery"]["rules"][0] == custom
-        assert result["battery"]["rules"][1] == "CR2450/1S1P/600/550/380/1.0"
+        assert result["battery"]["rules"][0] == migrate_rule_types([custom])[0]
+        assert result["battery"]["rules"][1] == migrate_rule_types(["CR2450/1S1P/600/550/380/1.0"])[0]
 
     def test_already_aligned_rules_untouched(self):
         config = {"version": 4, "battery": {"rules": list(self.NEW_DEFAULTS)}}
         result = run_migrations(config)
-        assert result["battery"]["rules"] == self.NEW_DEFAULTS
+        assert result["battery"]["rules"] == migrate_rule_types([*self.NEW_DEFAULTS, "CP361730/1S1P/300/300/75%/1"])
+
+    def test_existing_cp361730_rule_is_preserved(self):
+        custom = "CP361730/1S1P/310/310/75%/1"
+        assert run_migrations({"version": 5, "battery": {"rules": [custom]}})["battery"]["rules"] == migrate_rule_types([custom])
 
     def test_migrated_values_match_pdf(self):
         """迁移后的期望值/CC 电流与 PDF 口径一致（螺旋 85%、Hermes 3000、CC 2/50/5）"""

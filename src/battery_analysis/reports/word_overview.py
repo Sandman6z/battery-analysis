@@ -42,10 +42,10 @@ class WordOverviewMixin:
         if base["strResult"] == "Pass":
             self.listTestInfoForReplace[8] = "meets"
             self.listTestInfoForReplace[10] = "Pass"
-        elif base["strResult"] == "Incomplete":
+        elif base["strResult"] in {"Incomplete", "NotApplicable"}:
             # P3 第三态：无数据格 → 不足以下 Pass/Fail 结论（产线需复测）
             self.listTestInfoForReplace[8] = "has not been verified against"
-            self.listTestInfoForReplace[10] = "Incomplete"
+            self.listTestInfoForReplace[10] = base["strResult"]
         else:
             self.listTestInfoForReplace[8] = "doesn't meet"
             self.listTestInfoForReplace[10] = "Fail"

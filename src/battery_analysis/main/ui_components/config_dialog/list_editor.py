@@ -10,9 +10,13 @@ class _ListEditor(QW.QGroupBox):
     def __init__(self, title: str, editable: bool = True):
         super().__init__(title)
         vbox = QW.QVBoxLayout(self)
+        vbox.setSpacing(12)
+        vbox.setContentsMargins(12, 18, 12, 12)
         self._lw = QW.QListWidget()
         self._lw.setAlternatingRowColors(True)
-        self._lw.setMinimumHeight(110)
+        self._lw.setMinimumHeight(170)
+        self._lw.setSpacing(3)
+        self._lw.setVerticalScrollMode(QW.QAbstractItemView.ScrollMode.ScrollPerItem)
         if editable:
             self._lw.itemDoubleClicked.connect(lambda item: self._lw.editItem(item))
         vbox.addWidget(self._lw)

@@ -115,8 +115,13 @@ def test_live_capacity_and_full_check_agree(validation_ui, field, value):
     widget = getattr(window, widget_name)
     widget.text.return_value = value
     manager.validate_required_fields()
-    assert widget.setStyleSheet.call_args.args[0]
-    assert field in manager.validate_fields().field_errors
+    if field == "required_usable_capacity" and value == "1.5":
+        # Standard-derived percentages can yield fractional mAh thresholds.
+        assert not widget.setStyleSheet.call_args.args[0]
+        assert field not in manager.validate_fields().field_errors
+    else:
+        assert widget.setStyleSheet.call_args.args[0]
+        assert field in manager.validate_fields().field_errors
     widget.text.return_value = "380"
     manager.validate_required_fields()
     widget.setStyleSheet.assert_called_with("")

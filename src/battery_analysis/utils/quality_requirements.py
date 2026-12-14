@@ -19,18 +19,16 @@
 
 from __future__ import annotations
 
-import logging
+import math
 import re
 from dataclasses import dataclass
 
-from battery_analysis.utils.battery_classifier import classify_spec
+from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+from battery_analysis.utils.pouch_profiles import HERMES_REQUIREMENTS, pouch_band
 from battery_analysis.utils.pulse_currents import (
     FREEZER_REQUIRED_CAPACITY_MAH,
     is_freezer_context,
-    lookup_pulse_currents,
 )
-
-logger = logging.getLogger(__name__)
 
 # ── §7.1.1 脉冲簇参数（10 次 burst；时长/暂停单位秒）────────────
 PULSE_BURSTS = 10
@@ -81,10 +79,19 @@ class CellVerdict:
     sample_ok: bool  # ① 所有单样本 ≥ 期望（无样本低于期望值）
     stat_ok: bool  # ② µ-2σ > 期望（严格大于）
     sample_count: int | None = None  # 该格有效样本数（stats 含 "counts" 时）
+    expected_samples: int | None = None
 
     @property
     def passed(self) -> bool:
-        return self.sample_ok and self.stat_ok
+        return self.sample_ok and self.stat_ok and not self.incomplete
+
+    @property
+    def incomplete(self) -> bool:
+        return self.no_data or (self.expected_samples is not None and self.sample_count is not None and self.sample_count < self.expected_samples)
+
+    @property
+    def measured_failure(self) -> bool:
+        return not self.no_data and not (self.sample_ok and self.stat_ok)
 
     @property
     def no_data(self) -> bool:
@@ -101,16 +108,18 @@ class CellVerdict:
                 f"no measured samples at {exp.label}: data incomplete, retest required"
             )
             return texts
+        if self.incomplete:
+            texts.append(f"only {self.sample_count}/{self.expected_samples} measured samples at {exp.label}: data incomplete, retest required")
         if not self.sample_ok:
             texts.append(
                 f"no single sample below expected usable Q "
-                f"{round(exp.threshold_mah)}mAh at {exp.label}: "
+                f"{exp.threshold_mah:g}mAh at {exp.label}: "
                 f"minimum {round(self.minimum)}mAh"
             )
         if not self.stat_ok:
             texts.append(
                 f"μ-2σ {round(self.mu2sigma)}mAh not higher than expected "
-                f"usable Q {round(exp.threshold_mah)}mAh at {exp.label}"
+                f"usable Q {exp.threshold_mah:g}mAh at {exp.label}"
             )
         return texts
 
@@ -121,7 +130,7 @@ def _as_list(list_test_info) -> list:
         items = list(list_test_info.to_list())
     else:
         items = list(list_test_info)
-    return (items + [""] * 19)[:19]
+    return (items + [""] * 20)[:20]
 
 
 def _to_float(value) -> float:
@@ -131,86 +140,96 @@ def _to_float(value) -> float:
         return 0.0
 
 
-def _to_int(value) -> int | None:
+def qualification_applicability(list_test_info) -> tuple[bool, str]:
+    """Published capacity limits apply only at the reference temperature and zero aging."""
+    ti = _as_list(list_test_info)
     try:
-        return int(float(str(value).strip()))
-    except (TypeError, ValueError):
-        return None
+        aging = float(ti[10] or 0)
+    except (ValueError, TypeError):
+        raise ValueError("Accelerated Aging must be a nonnegative number") from None
+    if not math.isfinite(aging) or aging < 0:
+        raise ValueError("Accelerated Aging must be a nonnegative number")
+    freezer = is_freezer_context(temperature=str(ti[7] or ""))
+    method = str(ti[3] or "").strip()
+    if not method:
+        raise ValueError("Specification Method is required")
+    supported_methods = {"1S1P", "1S2P"} if ti[0] == "Coin Cell" and freezer else {"1S1P"}
+    if method not in supported_methods:
+        return False, f"No published usable-capacity limit for connection {method}; statistical results only"
+    if freezer and ti[0] == "Pouch Cell":
+        return False, "No published freezer-use-case limit for this pouch profile; statistical results only"
+    reference = -20 if freezer and ti[0] == "Coin Cell" else 23
+    text = str(ti[7] or "").strip()
+    numbers = re.findall(r"[-+]?\d+(?:\.\d+)?", text)
+    temperature = float(numbers[-1]) if len(numbers) == 1 else reference if text in {"Room Temperature", "Freezer Temperature"} else None
+    if aging != 0:
+        return False, "No published usable-capacity limit for aged batteries; statistical results only"
+    if temperature is None or abs(temperature - reference) > 2:
+        return False, f"No published usable-capacity limit for this temperature; reference is {reference}°C ±2°C"
+    return True, ""
 
 
 def build_expectations(list_test_info) -> list[Expectation]:
     """按 PDF §7.1.1 派生当前测试的期望可用容量判定格
 
     优先级（用户口径：数据准确 > PDF > 原有行为）：
-    - Hermes（型号含 583083，§7.1.1.11）：4 个绝对值判定格；
-    - Coin Cell（§7.1.1.1/.2）：阈值取规则侧期望（380 常温 / 280 冷冻，
-      与 PDF 一致），电流按冷冻/成组方式取最高档；
+    - Rules 显式选择 Hermes（§7.1.1.11）：4 个绝对值判定格；
+    - Coin Cell（§7.1.1.1/.2）：阈值由规范派生（380 常温 / 280 冷冻），
+      不受历史 required 字段影响；电流按冷冻/成组方式选取；
     - Pouch Cell（§7.1.1.3–.10）：按 QNOM 分档取最高脉冲电流，
-      阈值 = QNOM × 85%（螺旋）/ 75%（叠片）；构造方法未知时返回 []
-      （调用方回退到历史单点判定位置）。
+      QNOM <500mAh 统一75%；其余为85%（螺旋）/75%（叠片）；构造未知时报错。
 
     Args:
         list_test_info: TestInfo 实例或 19 位位置列表
 
     Returns:
-        判定格列表；无法派生时为空列表
+        参考工况判定格列表。实际工况适用性由 qualification_applicability 单独判断。
     """
     ti = _as_list(list_test_info)
     spec = str(ti[2] or "").strip()
     if not spec:
-        return []
+        raise ValueError("Battery specification is required")
+    battery_type = BatteryTypeManager.require_type(ti[0])
+    profile = BatteryTypeManager.require_profile(ti[19] or "Standard", battery_type)
     construction = str(ti[1] or "")
-    spec_method = str(ti[3] or "1S1P")
+    if battery_type == "Pouch Cell":
+        choices = {
+            "spiral type": "Spiral Type", "spiral": "Spiral Type",
+            "螺旋 type": "Spiral Type", "螺旋": "Spiral Type", "卷绕式": "Spiral Type",
+            "laminate type": "Laminate Type", "laminate": "Laminate Type",
+            "叠片 type": "Laminate Type", "叠片": "Laminate Type", "叠片式": "Laminate Type",
+        }
+        construction = choices.get(construction.strip().casefold(), "")
+        if not construction:
+            raise ValueError("Select an explicit Spiral Type or Laminate Type construction")
+    spec_method = str(ti[3] or "").strip()
+    if not spec_method:
+        raise ValueError("Specification Method is required")
     qnom = _to_float(ti[9])
-    required = _to_int(ti[17])
+    if not math.isfinite(qnom) or qnom <= 0:
+        raise ValueError("Calculation Nominal Capacity must be finite and positive")
 
-    # §7.1.1.11 CP583083 "Hermes"（CF583083 拼写兼容，与脉冲档位 override 同口径）
-    if "583083" in spec.upper():
-        return [
-            Expectation(500, 2.25, 3000, "§7.1.1.11"),
-            Expectation(100, 2.25, 3600, "§7.1.1.11"),
-            Expectation(500, 2.5, 2600, "§7.1.1.11"),
-            Expectation(100, 2.5, 3200, "§7.1.1.11"),
-        ]
+    # The configured requirement profile selects the special test conditions.
+    if profile == "Hermes":
+        if construction != "Spiral Type":
+            raise ValueError("Hermes requires explicit Spiral Type construction")
+        if qnom < max(row[2] for row in HERMES_REQUIREMENTS):
+            raise ValueError("Hermes nominal capacity conflicts with its required usable capacity (3600mAh)")
+        return [Expectation(*row, "§7.1.1.11") for row in HERMES_REQUIREMENTS]
 
-    if classify_spec(spec, int(qnom)) == "Coin Cell":
+
+    if battery_type == "Coin Cell":
         # §7.1.1.1 常温 30mA/>380mAh；§7.1.1.2 冷冻单体 15mA、1S2P 30mA/>280mAh
-        if required is None:
-            return []
         # 温度字段由 NDAX StepName 确定；容量规则不能反推温度。
         is_freezer = is_freezer_context(temperature=str(ti[7] or ""))
-        if required not in (FREEZER_REQUIRED_CAPACITY_MAH, 380):
-            # PDF §7.1.1.1/.2 只给 380（常温）/ 280（冷冻）；其他值属规则侧自定义，提示核对
-            logger.warning(
-                "Coin Cell required useable capacity %s mAh is neither 380 (room) nor "
-                "280 (freezer) per PDF §7.1.1.1/.2; check rule derivation (spec=%s)",
-                required,
-                spec,
-            )
+        required = FREEZER_REQUIRED_CAPACITY_MAH if is_freezer else 380
         current = 15.0 if (is_freezer and spec_method != "1S2P") else 30.0
         return [Expectation(current, _EXPECTATION_CUTOFF_V, float(required), "§7.1.1.1/.2")]
 
-    # Pouch Cell：构造方法决定 85%（螺旋）/ 75%（叠片）
-    if qnom <= 0:
-        return []
-    lower = construction.lower()
-    if "laminate" in lower or "叠片" in construction:
-        ratio = 0.75
-    elif "spiral" in lower or "螺旋" in construction:
-        ratio = 0.85
-    else:
-        return []  # 构造未知 → 调用方回退历史判定
-    currents = lookup_pulse_currents(spec, qnom, spec_method)
-    if not currents:
-        return []
-    return [
-        Expectation(
-            float(currents[0]),  # 最高档脉冲电流（未特别说明时以最高电流计算）
-            _EXPECTATION_CUTOFF_V,
-            float(round(qnom * ratio)),
-            "§7.1.1.3-.10",
-        )
-    ]
+    band = pouch_band(qnom)
+    ratio = band.spiral_ratio if construction == "Spiral Type" else band.laminate_ratio
+    return [Expectation(float(band.currents_ma[0]), _EXPECTATION_CUTOFF_V,
+                        qnom * ratio, band.source)]
 
 
 def _match_index(levels, value: float) -> int | None:
@@ -229,6 +248,7 @@ def evaluate_expectations(
     list_current_level,
     list_voltage_level,
     expectations,
+    *, expected_samples: int | None = None,
 ) -> list[CellVerdict]:
     """对每个 PDF 期望格执行 §6.2.11 合格判定
 
@@ -272,6 +292,7 @@ def evaluate_expectations(
                 sample_ok=minimum >= exp.threshold_mah - _MIN_EPSILON,
                 stat_ok=mu2sigma > exp.threshold_mah,
                 sample_count=sample_count,
+                expected_samples=expected_samples,
             )
         )
     return verdicts
@@ -297,10 +318,13 @@ def expected_requirement_text(verdict: CellVerdict) -> str:
     """判定格的报表标注行（Excel Overview 单元格附加文本）"""
     exp = verdict.expectation
     lines = [
-        f"Expected: {round(exp.threshold_mah)}mAh ({exp.label})",
+        f"Expected: {exp.threshold_mah:g}mAh ({exp.label})",
     ]
     if verdict.no_data:
         lines.append("Verdict: Incomplete (no samples)")
+        return "\n".join(lines)
+    if verdict.incomplete and not verdict.measured_failure:
+        lines.append(f"Verdict: Incomplete ({verdict.sample_count}/{verdict.expected_samples} samples)")
         return "\n".join(lines)
     if verdict.passed:
         lines.append("Verdict: Pass")

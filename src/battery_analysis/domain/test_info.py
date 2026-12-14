@@ -54,6 +54,8 @@ class TestInfo:
     required_usable_capacity: str = ""
     # 18
     reported_by: str = ""
+    # 19: explicit Rules requirement profile; old positional fields stay unchanged.
+    requirement_profile: str = "Standard"
 
     def to_list(self) -> list:
         """转回位置列表，供 BatteryAnalysis 等旧代码内部使用。"""
@@ -77,6 +79,7 @@ class TestInfo:
             self.version,
             self.required_usable_capacity,
             self.reported_by,
+            self.requirement_profile,
         ]
 
     @classmethod
@@ -106,4 +109,5 @@ class TestInfo:
             version=padded[16],
             required_usable_capacity=padded[17],
             reported_by=padded[18],
+            requirement_profile=padded[19] if len(padded) > 19 else "Standard",
         )

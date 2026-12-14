@@ -95,7 +95,7 @@ ignored-modules = ["PyQt6", "win32api", "win32con"]
 # 测试目录配置
 testpaths = ["tests"]
 # importlib 模式不修改 sys.path，需显式把仓库根加入，使 scripts/ 等非安装目录可导入
-pythonpath = ["."]
+pythonpath = ["src", "."]
 python_files = ["test_*.py", "*_test.py"]
 python_classes = ["Test*", "*TestCase"]
 python_functions = ["test_*"]
@@ -120,6 +120,7 @@ log_cli_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 log_cli_date_format = "%Y-%m-%d %H:%M:%S"
 
 [project.scripts]
+battery-analysis-run = "battery_analysis.cli:main"
 battery-analysis = "battery_analysis.main.launcher:main"
 
 [tool.setuptools.packages.find]

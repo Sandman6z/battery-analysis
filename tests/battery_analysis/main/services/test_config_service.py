@@ -49,7 +49,7 @@ class TestSpecificationsKeyRemoved:
                 {
                     "version": 3,
                     "battery": {
-                        "rules": ["CR2450/1S1P/600/550/380/1.0"],
+                        "rules": ['CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard'],
                         "specifications": {"Coin Cell": ["STALE-NAME"], "Pouch Cell": []},
                     },
                 }
@@ -61,5 +61,6 @@ class TestSpecificationsKeyRemoved:
         assert self.service.get_config_value("battery.specifications", None) is None
         # rules 原样保留，规格列表由读取方从它派生
         assert self.service.get_config_value("battery.rules", []) == [
-            "CR2450/1S1P/600/550/380/1.0"
+            'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
+            'CP361730/1S1P/300/300/75%/1/Pouch Cell/Standard',
         ]

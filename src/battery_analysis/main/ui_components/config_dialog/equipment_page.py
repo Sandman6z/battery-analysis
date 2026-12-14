@@ -23,6 +23,8 @@ class _EquipmentPage(QW.QWidget):
         self._table = QW.QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels(["No.", "Location", "Test Equipment", "Model"])
         self._table.verticalHeader().hide()
+        self._table.verticalHeader().setDefaultSectionSize(36)
+        self._table.setVerticalScrollMode(QW.QAbstractItemView.ScrollMode.ScrollPerItem)
         self._table.setColumnWidth(0, 120)
         self._table.horizontalHeader().setStretchLastSection(True)
         self._table.setSelectionBehavior(QW.QAbstractItemView.SelectionBehavior.SelectRows)

@@ -64,7 +64,10 @@ class _BatteryConfigPage(QW.QWidget):
         # types / constructionMethods 不从 UI 写回：保持 _working_data 中的
         # 既有值（固定值，由代码兜底控制，见 ui_manager.init_combobox）
         rules = self._rules_editor.rules()
+        from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+        BatteryTypeManager(rules).validate()
         battery["rules"] = rules
+        battery.pop("capacityRequirements", None)
         # specificationMethods / types / constructionMethods / pulseCurrents /
         # cutOffVoltages 均不从 UI 写回：保持 _working_data 中的既有值
         #（词表/固定档位，见上方注释及 data_processor、初始化步骤）

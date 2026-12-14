@@ -76,6 +76,17 @@ def _migrate_v4(config: dict[str, Any]) -> dict[str, Any]:
     """
     battery = config.get("battery")
     if isinstance(battery, dict) and "specifications" in battery:
+        ownership = battery["specifications"]
+        if isinstance(ownership, dict):
+            typed_rules = []
+            for rule in battery.get("rules", []):
+                parts = str(rule).split("/")
+                kinds = [kind for kind in ("Coin Cell", "Pouch Cell") if parts[0] in ownership.get(kind, [])]
+                if len(parts) < 7 and len(kinds) == 1:
+                    parts += [""] * (6 - len(parts))
+                    parts.append(kinds[0])
+                typed_rules.append("/".join(parts))
+            battery["rules"] = typed_rules
         battery.pop("specifications")
         logger.info("Migration v4: removed battery.specifications (specs derive from rules)")
     return config
@@ -115,7 +126,44 @@ def _migrate_v5(config: dict[str, Any]) -> dict[str, Any]:
     return config
 
 
-CURRENT_CONFIG_VERSION = 5  # 代码期望的配置版本
+@register_migration(6, "Add CP361730 default rule")
+def _migrate_v6(config: dict[str, Any]) -> dict[str, Any]:
+    battery = config.get("battery")
+    rules = battery.get("rules") if isinstance(battery, dict) else None
+    if isinstance(rules, list) and not any(str(rule).split("/")[0].upper() == "CP361730" for rule in rules):
+        rules.append("CP361730/1S1P/300/300/75%/1")
+    return config
+
+
+@register_migration(7, "Persist explicit Rules battery types")
+def _migrate_v7(config):
+    from battery_analysis.utils.battery_type_manager import migrate_rule_types
+    battery = config.get("battery", {})
+    if "rules" in battery:
+        battery["rules"] = migrate_rule_types(battery["rules"])
+    return config
+
+
+@register_migration(8, "Separate readable capacity requirements from model rules")
+def _migrate_v8(config):
+    return config
+
+
+@register_migration(9, "Store explicit model construction")
+def _migrate_v9(config):
+    return config
+
+
+@register_migration(10, "Remove experimental capacity and construction configuration")
+def _migrate_v10(config):
+    battery = config.setdefault("battery", {})
+    battery.pop("capacityRequirements", None)
+    if "rules" in battery:
+        battery["rules"] = ["/".join(str(rule).split("/")[:8]) for rule in battery["rules"]]
+    return config
+
+
+CURRENT_CONFIG_VERSION = 10  # 代码期望的配置版本
 
 
 def run_migrations(config: dict[str, Any]) -> dict[str, Any]:

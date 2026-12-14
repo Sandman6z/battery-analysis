@@ -9,18 +9,14 @@
 """
 
 # 标准库导入
-import csv
 import logging
-from pathlib import Path
 
 # 第三方库导入
 import PyQt6.QtWidgets as QW
-from PyQt6 import QtCore as QC
 
 # 本地应用/库导入
 from battery_analysis.domain.test_info import TestInfo
 from battery_analysis.i18n.language_manager import _
-from battery_analysis.main.business_logic.version_manager import delivered_versions, parse_version
 
 
 class AnalysisRunner:
@@ -69,7 +65,12 @@ class AnalysisRunner:
             return
 
         # 准备测试信息
-        test_info = self._prepare_test_info()
+        try:
+            test_info = self._prepare_test_info()
+        except ValueError as exc:
+            QW.QMessageBox.critical(self.main_window, "Battery configuration", str(exc))
+            self.main_window.pushButton_Run.setEnabled(True)
+            return
         if not test_info:
             return
 
@@ -77,80 +78,18 @@ class AnalysisRunner:
         self._update_controller_context(test_info, files, profile_decision)
 
     def _preflight_recipe(self):
-        from battery_analysis.ndax.reader import profile_levels, recipe_levels, recipe_temperature
-
-        input_dir = Path(self.main_window.lineEdit_InputPath.text())
+        from battery_analysis.pipeline import AnalysisJob, prepare_job
         from battery_analysis.utils.file_finder import scan_sorted_ndax
-
-        files = scan_sorted_ndax(str(input_dir))
-        if not files:
-            raise ValueError(f"No .ndax files in {input_dir}")
-        levels = recipe_levels(files[0])
-        temperature = recipe_temperature(files[0])
-        for path in files[1:]:
-            if recipe_temperature(path) != temperature:
-                raise ValueError(f"Different TestInfo.xml recipe temperatures: {Path(files[0]).name}; {Path(path).name}")
-            other = recipe_levels(path)
-            if other != levels:
-                raise ValueError(f"Different Step.xml pulse levels: {Path(files[0]).name}: {levels}; {Path(path).name}: {other}")
-        from battery_analysis.main.utils.file_utils import FileUtils
-
-        checksum = FileUtils.calc_checksum([str(path) for path in files])
-        if not checksum or checksum != getattr(self.main_window, "sha256_checksum", None):
-            raise ValueError("NDAX checksum is not ready or inputs changed; refresh the version before analysis")
-        csv_path = Path(self.main_window.lineEdit_OutputPath.text()) / "SHA256.csv"
-        with csv_path.open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.reader(handle))
-        checksums = rows[1] if len(rows) > 1 else []
-        times = rows[3] if len(rows) > 3 else []
-        if checksum not in checksums:
-            raise ValueError("Current NDAX checksum is absent from SHA256.csv; refresh the version")
-        index = checksums.index(checksum)
-        if index >= len(times) or not times[index].isdigit():
-            raise ValueError(f"Invalid SHA256.csv success count: {csv_path}")
-        expected_version = f"{index + 1}.{times[index]}"
-        requested_version = self.main_window.lineEdit_Version.text().strip()
-        requested = parse_version(requested_version)
-        used = delivered_versions(csv_path.parent)
-        highest = max({parse_version(expected_version), *used})
-        if requested < highest:
-            raise ValueError(f"Version {requested_version} is below the highest version {'.'.join(map(str, highest[:2]))}; choose a version not lower than it")
-        if requested in used:
-            raise ValueError(f"Version {requested_version} already has a report; choose an unused version")
-        self.logger.info("NDAX preflight passed: files=%d levels=%s version=%s", len(files), levels, requested_version)
-        self.main_window.listCurrentLevel = levels
-        from battery_analysis.main.handlers.temperature_handler import TemperatureType
-
-        self.main_window.temperature_handler.update_temperature_ui(TemperatureType(temperature))
-        decision = {"result": "no_profile", "mismatch_type": None, "decision": "continue", "policy_version": "2026.10"}
-        profile_path = self.main_window.lineEdit_TestProfile.text().strip()
-        if profile_path:
-            profile = profile_levels(profile_path)
-            mismatch = "count" if len(profile) != len(levels) else "value" if profile != levels else None
-            decision.update(result="match" if mismatch is None else "mismatch", mismatch_type=mismatch)
-            if mismatch:
-                answer = QW.QMessageBox.question(
-                    self.main_window, "Profile differs from Step.xml",
-                    f"Step.xml: {levels}\nProfile: {profile}\nContinue using Step.xml?",
-                    QW.QMessageBox.StandardButton.Yes | QW.QMessageBox.StandardButton.No,
-                    QW.QMessageBox.StandardButton.No,
-                )
-                decision["decision"] = "continue_ndax" if answer == QW.QMessageBox.StandardButton.Yes else "abort"
-                if answer != QW.QMessageBox.StandardButton.Yes:
-                    return None, decision
-        else:
-            settings = QC.QSettings()
-            if settings.value("validation/profile_disclaimer_version") != "2026.10":
-                answer = QW.QMessageBox.question(
-                    self.main_window, "No test profile",
-                    "No profile was selected. Analysis will use Step.xml recipe levels. Continue?",
-                    QW.QMessageBox.StandardButton.Yes | QW.QMessageBox.StandardButton.No,
-                    QW.QMessageBox.StandardButton.No,
-                )
-                if answer != QW.QMessageBox.StandardButton.Yes:
-                    return None, decision
-                settings.setValue("validation/profile_disclaimer_version", "2026.10")
-        return [str(path) for path in files], decision
+        if not scan_sorted_ndax(self.main_window.lineEdit_InputPath.text()):
+            raise ValueError("No .ndax files in input directory")
+        job = AnalysisJob(
+            self.main_window.lineEdit_InputPath.text(),
+            self.main_window.lineEdit_OutputPath.text(), self._prepare_test_info(),
+            capacity_basis="calculation",
+        )
+        info, files, _ = prepare_job(job, hash_inputs=False)
+        self.main_window.listCurrentLevel = info.current_levels
+        return files, {"result": "validated", "decision": "strict", "source": "shared pipeline"}
 
     def _check_inputs(self):
         """
@@ -233,9 +172,21 @@ class AnalysisRunner:
         # 使用温度处理器构建温度值字符串
         temperature_value = self.main_window.temperature_handler.get_temperature_value()
 
-        return TestInfo(
-            battery_type=self.main_window.comboBox_BatteryType.currentText(),
-            construction_method=self.main_window.comboBox_ConstructionMethod.currentText(),
+        from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+        rules = self.main_window.config_manager.get_config("BatteryConfig/Rules")
+        manager = BatteryTypeManager(rules)
+        model = self.main_window.comboBox_Specification_Type.currentText()
+        method = self.main_window.comboBox_Specification_Method.currentText()
+        profile = manager.profile_for(model, method)
+        construction = self.main_window.comboBox_ConstructionMethod.currentText()
+        battery_type = manager.require_type(self.main_window.comboBox_BatteryType.currentText())
+        if battery_type == "Pouch Cell" and construction not in {"Spiral Type", "Laminate Type"}:
+            raise ValueError("Select the actual construction in the main window")
+        required = self.main_window.lineEdit_RequiredUseableCapacity.text()
+        info = TestInfo(
+            battery_type=battery_type,
+            requirement_profile=profile,
+            construction_method=construction,
             specification_type=self.main_window.comboBox_Specification_Type.currentText(),
             specification_method=self.main_window.comboBox_Specification_Method.currentText(),
             manufacturer=self.main_window.comboBox_Manufacturer.currentText(),
@@ -251,9 +202,15 @@ class AnalysisRunner:
             current_levels=self.main_window.listCurrentLevel,
             voltage_levels=self.main_window.listVoltageLevel,
             version=self.main_window.lineEdit_Version.text(),
-            required_usable_capacity=self.main_window.lineEdit_RequiredUseableCapacity.text(),
+            required_usable_capacity=required,
             reported_by=self.main_window.comboBox_ReportedBy.currentText(),
         )
+        from battery_analysis.utils.quality_requirements import build_expectations
+        expectations = build_expectations(info)
+        if not expectations:
+            raise ValueError("Cannot determine an exact test requirement; check capacity and construction")
+        info.required_usable_capacity = f"{expectations[0].threshold_mah:.12g}"
+        return info
 
     def _update_controller_context(self, test_info, files=None, profile_decision=None):
         """

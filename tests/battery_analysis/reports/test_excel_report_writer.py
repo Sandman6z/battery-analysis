@@ -382,7 +382,7 @@ class TestPrepareSampleContent:
         info[17] = 100  # Required Usable Capacity = 100
         w = ExcelReportWriter("/tmp/r", info, copy.deepcopy(SAMPLE_BATTERY_INFO))
         sample = w._prepare_sample_content(stats)
-        assert sample["listStrContent"][17] == "Pass"
+        assert sample["listStrContent"][17] == "NotApplicable"
 
     def test_str_content_includes_date_range(self, writer, stats):
         sample = writer._prepare_sample_content(stats)
@@ -608,6 +608,7 @@ class TestOverviewVerdictAnnotation:
         """Pouch 螺旋 2500mAh（期望 2125mAh@100mA/2.25V，档位 100mA ✓）"""
         info = copy.deepcopy(SAMPLE_TEST_INFO)
         info[1] = "Spiral Type"
+        info[0] = "Pouch Cell"
         info[2] = "TESTMODEL"
         info[9] = "2500"
         info[17] = "2125"

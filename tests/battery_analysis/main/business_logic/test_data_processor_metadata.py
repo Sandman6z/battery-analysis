@@ -40,7 +40,7 @@ def metadata_ui(tmp_path, monkeypatch):
         "BatteryConfig/SpecificationTypePouchCell": ["LP503048", "LP603040"],
         "BatteryConfig/SpecificationMethod": ["1S1P"],
         "BatteryConfig/Manufacturer": ["Example", "Other"],
-        "BatteryConfig/Rules": ["LP503048/1S1P/100/100/85%|75%", "LP603040/1S1P/100/100/85%|75%"],
+        "BatteryConfig/Rules": ['LP503048/1S1P/100/100/85%|75%//Pouch Cell/Standard', 'LP603040/1S1P/100/100/85%|75%//Pouch Cell/Standard'],
     }
     mw = SimpleNamespace(construction_method="", specification_type="", checker_battery_type=Mock(),
                          checker_input_xlsx=Mock(), statusBar_BatteryAnalysis=Mock())

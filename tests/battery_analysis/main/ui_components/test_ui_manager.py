@@ -6,6 +6,7 @@ from PyQt6.QtGui import QValidator
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QLineEdit, QWidget
 
+from battery_analysis.i18n.language_manager import _
 from battery_analysis.main.business_logic.validation_fields import ValidationFieldsMixin
 from battery_analysis.main.ui_components.ui_manager import UIManager
 
@@ -86,4 +87,4 @@ def test_version_validator_keeps_editing_intermediate_but_feedback_matches_run(v
     rules.validate_version()
     assert bool(window.lineEdit_Version.styleSheet()) == invalid_feedback
     if invalid_feedback:
-        assert "Version format is invalid" in window.statusBar_BatteryAnalysis.showMessage.call_args.args[0]
+        assert _("Version format is invalid. Expected x.y.z format") in window.statusBar_BatteryAnalysis.showMessage.call_args.args[0]

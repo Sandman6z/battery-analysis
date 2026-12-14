@@ -25,6 +25,9 @@ def make_test_info(
     required=782,
 ):
     items = [""] * 19
+    items[0] = "Coin Cell" if spec in {"CR2450", "CR2450D"} else "Pouch Cell"
+    items.append("Hermes" if spec == "CF583083" else "Standard")
+    items[7] = "Room Temperature"
     items[1] = construction
     items[2] = spec
     items[3] = method
@@ -105,7 +108,7 @@ class TestRemarksPresentation:
         stats["mm2s"][0][V225_IDX] = 3200
         result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), stats)
         # Keep the existing fallback verdict, but disclose missing required measurements.
-        assert result["strResult"] == "Pass"
+        assert result["strResult"] == "Incomplete"
         assert "no measured samples at 500mA → 2.25V" in result["strRemarks"]
         assert "OK" not in result["strRemarks"]
         assert "legacy" not in result["strRemarks"]
@@ -187,31 +190,17 @@ class TestHermesVerdict:
 
 class TestFallbacks:
     def test_unknown_construction_uses_legacy_cell(self):
-        # Pouch 构造未知 → 回退历史判定位置（最高电流 × 2.25V，阈值 = required）
-        stats = make_stats(4, 9)
-        stats["min"][0][V225_IDX] = 800
-        stats["mm2s"][0][V225_IDX] = 790
-        result = run(make_test_info(construction=""), stats)
-        assert result["strResult"] == "Pass"
+        with pytest.raises(ValueError, match="construction"):
+            run(make_test_info(construction=""), make_stats(4, 9))
 
     def test_unknown_construction_fail_keeps_pdf_criteria(self):
-        stats = make_stats(4, 9)
-        stats["min"][0][V225_IDX] = 800
-        stats["mm2s"][0][V225_IDX] = 700  # < 782
-        result = run(make_test_info(construction=""), stats)
-        assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 85%" in result["strRemarks"]
+        with pytest.raises(ValueError, match="construction"):
+            run(make_test_info(construction=""), make_stats(4, 9))
 
     def test_hermes_expectation_outside_levels_uses_legacy_logic(self):
-        # 期望格（500/100mA）不在实测档位 → 期望格全部跳过，
-        # 走原有单点逻辑（mm2s[最高电流][2.25V] / QNOM ≥ required / QNOM）
-        stats = make_stats(4, 9)
-        stats["min"][0][V225_IDX] = 800
-        stats["mm2s"][0][V225_IDX] = 800
-        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), stats)
-        # 800/4000 = 20% < 75% → 旧逻辑 Fail，备注保持历史英文措辞
-        assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 75%" in result["strRemarks"]
+        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), make_stats(4, 9))
+        assert result["strResult"] == "Incomplete"
+        assert "retest required" in result["strRemarks"]
 
 
 class TestCoinVerdict:
@@ -232,7 +221,7 @@ class TestCoinVerdict:
         result = run(self.coin_info(), stats)
         assert result["strResult"] == "Pass"
         assert result["strRemarks"] == "OK"
-        assert result["strRequiredUseableCapacityPercentage"] == "63%"
+        assert result["strRequiredUseableCapacityPercentage"] == "63.3333%"
 
     def test_standard_fail_on_single_sample(self):
         stats = make_stats(4, 9)
@@ -248,7 +237,7 @@ class TestCoinVerdict:
         stats["mm2s"][0][V225_IDX] = 375  # ≤ 380
         result = run(self.coin_info(), stats)
         assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 63%" in result["strRemarks"]
+        assert "The expected usable Q(stat) should be more than 63.3333%" in result["strRemarks"]
 
     def test_freezer_single_cell_judged_at_15ma(self):
         # 冷冻单体：15mA 档（levels[0]=15）× 2.25V，阈值 280
@@ -272,14 +261,14 @@ class TestCoinVerdict:
             currents=(15, 13, 7.5, 3),
         )
         assert result["strResult"] == "Fail"
-        assert "The expected usable Q(stat) should be more than 46%" in result["strRemarks"]
+        assert "The expected usable Q(stat) should be more than 46.6667%" in result["strRemarks"]
 
     def test_freezer_1s2p_judged_at_30ma(self):
         # 冷冻 1S2P：PDF §7.1.1.2.5 回到 30mA 标准档，阈值 280
         stats = make_stats(4, 9)
         stats["min"][0][V225_IDX] = 300
         stats["mm2s"][0][V225_IDX] = 295
-        result = run(self.coin_info(spec="CR2450D", method="1S2P", required=280), stats)
+        result = run(self.coin_info(spec="CR2450D", method="1S2P", required=280, temperature="Freezer Temperature:-20"), stats)
         assert result["strResult"] == "Pass"
         assert result["strRemarks"] == "OK"
 
@@ -287,7 +276,7 @@ class TestCoinVerdict:
         stats = make_stats(4, 9)
         stats["min"][0][V225_IDX] = 275  # < 280
         stats["mm2s"][0][V225_IDX] = 290
-        result = run(self.coin_info(spec="CR2450D", method="1S2P", required=280), stats)
+        result = run(self.coin_info(spec="CR2450D", method="1S2P", required=280, temperature="Freezer Temperature:-20"), stats)
         assert result["strResult"] == "Fail"
         assert "The minimum sample capacity should be at least 280mAh" in result["strRemarks"]
 
@@ -296,24 +285,22 @@ class TestValueGuard:
     """空值/零值防护：抛带字段名的 ValueError，供 Report Generation Error 弹窗定位。"""
 
     def test_empty_required_capacity_raises_field_named_error(self):
-        stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Required Useable Capacity must be a positive"):
-            run(make_test_info(required=""), stats)
+        result = run(make_test_info(required=""), make_stats(4, 9))
+        assert result["strResult"] == "Fail"
 
     def test_empty_calculated_capacity_raises_field_named_error(self):
         stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Calculated Capacity must be a positive"):
+        with pytest.raises(ValueError, match="Calculation Nominal Capacity"):
             run(make_test_info(qnom=""), stats)
 
     def test_zero_calculated_capacity_raises_field_named_error(self):
         stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Calculated Capacity must be a positive"):
+        with pytest.raises(ValueError, match="Calculation Nominal Capacity"):
             run(make_test_info(qnom="0"), stats)
 
     def test_zero_required_capacity_raises_field_named_error(self):
-        stats = make_stats(4, 9)
-        with pytest.raises(ValueError, match="Required Useable Capacity must be a positive"):
-            run(make_test_info(required="0"), stats)
+        result = run(make_test_info(required="0"), make_stats(4, 9))
+        assert result["strResult"] == "Fail"
 
 
 class TestP1VoltageMatch:
@@ -347,23 +334,14 @@ class TestP2LegacyMinCheck:
     """P2：legacy 单点分支补最小值判据 + 标注"""
 
     def test_legacy_pass_with_min_check_annotated(self):
-        # Hermes 期望格不在档位 → legacy 分支；min=800 < 3000 → 补 min 判据后 Fail
-        stats = make_stats(4, 9)
-        stats["min"][0][V225_IDX] = 800
-        stats["mm2s"][0][V225_IDX] = 3200  # 3200/4000 = 80% ≥ 75%（旧逻辑会 Pass）
-        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), stats)
-        assert result["strResult"] == "Fail"
-        assert "The minimum sample capacity should be at least 3000mAh" in result["strRemarks"]
-        assert "legacy" not in result["strRemarks"]
+        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), make_stats(4, 9))
+        assert result["strResult"] == "Incomplete"
+        assert "retest required" in result["strRemarks"]
 
     def test_legacy_pass_min_and_stat_ok(self):
-        stats = make_stats(4, 9)
-        stats["min"][0][V225_IDX] = 3100
-        stats["mm2s"][0][V225_IDX] = 3200
-        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), stats)
-        assert result["strResult"] == "Pass"
-        assert "no measured samples at 500mA → 2.25V" in result["strRemarks"]
-        assert "OK" not in result["strRemarks"]
+        result = run(make_test_info(spec="CF583083", qnom=4000, required=3000), make_stats(4, 9))
+        assert result["strResult"] == "Incomplete"
+        assert "retest required" in result["strRemarks"]
 
 
 class TestP3ThreeState:

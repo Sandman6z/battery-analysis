@@ -30,8 +30,8 @@ def test_temperature_ui_follows_ndax_and_preserves_nominal_value():
     handler.update_temperature_ui(TemperatureType.FREEZER)
     assert handler.get_temperature_value() == "Freezer Temperature:-25"
     handler.update_temperature_ui(TemperatureType.ROOM)
-    assert handler.get_temperature_value() == "Room Temperature"
-    assert not mw.spinBox_Temperature.isEnabled()
+    assert handler.get_temperature_value() == "Room Temperature:23"
+    assert mw.spinBox_Temperature.isEnabled()
     handler.clear_temperature_ui()
     assert mw.comboBox_Temperature.currentIndex() == -1
     mw.comboBox_Temperature.close()
@@ -82,9 +82,10 @@ def test_temperature_refresh_recomputes_capacity_and_report_threshold():
     mw.spinBox_Temperature.setRange(-100, 100)
     mw.comboBox_Specification_Type.addItem("CR2450")
     mw.comboBox_Specification_Method.addItem("1S1P")
-    mw.config_manager.get_config.return_value = [
-        "CR2450/1S1P/600/550/380/1.0", "CR2450/1S1P/600/550/280/1.0",
+    rules = [
+        'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard', 'CR2450/1S1P/600/550/280/1.0/Coin Cell/Standard',
     ]
+    mw.config_manager.get_config.side_effect = lambda key: rules if key == "BatteryConfig/Rules" else []
     validator = ValidationSpecRulesMixin()
     validator.main_window = mw
     mw.check_construction = validator.check_construction
@@ -98,6 +99,7 @@ def test_temperature_refresh_recomputes_capacity_and_report_threshold():
         assert mw.lineEdit_DatasheetNominalCapacity.text() == "600"
         assert mw.lineEdit_CalculationNominalCapacity.text() == "550"
         test_info = [""] * 19
+        test_info[0] = "Coin Cell"
         test_info[2], test_info[3] = "CR2450", "1S1P"
         test_info[7], test_info[9], test_info[17] = handler.get_temperature_value(), "600", required
         expectation = build_expectations(test_info)[0]
@@ -113,5 +115,10 @@ def test_preflight_rechecks_mixed_temperatures_even_with_same_currents(tmp_path)
             archive.writestr("Step.xml", '<root><Step_Info><Step4><PulseData Count="1"><Pulse1 Value="-30"/></PulseData></Step4></Step_Info></root>')
     mw = Mock()
     mw.lineEdit_InputPath.text.return_value = str(tmp_path)
-    with pytest.raises(ValueError, match=r"Different TestInfo\.xml recipe temperatures"):
-        AnalysisRunner(mw)._preflight_recipe()
+    mw.lineEdit_OutputPath.text.return_value = str(tmp_path.parent / "output")
+    from battery_analysis.domain.test_info import TestInfo
+    info = TestInfo(battery_type="Coin Cell", specification_type="CR2450", specification_method="1S1P", manufacturer="Test", tested_by="Test", reported_by="Test", datasheet_nominal_capacity="600", calculation_nominal_capacity="600", temperature_value="Room Temperature:23")
+    runner = AnalysisRunner(mw)
+    with patch.object(runner, "_prepare_test_info", return_value=info):
+        with pytest.raises(ValueError, match="NDAX temperature conflicts"):
+            runner._preflight_recipe()

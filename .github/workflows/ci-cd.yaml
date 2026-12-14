@@ -38,7 +38,7 @@ jobs:
     - name: Run tests with pytest
       env:
         QT_QPA_PLATFORM: offscreen
-      run: uv run pytest
+      run: uv run pytest --ignore=tests/battery_analysis/e2e/test_headless_pipeline.py --ignore=tests/battery_analysis/e2e/test_headless_cli.py
     
     - name: Run build script
       run: |
@@ -65,11 +65,50 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
+  headless-e2e:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: 1
+      PYTHONPATH: src
+      MPLBACKEND: Agg
+      QT_QPA_PLATFORM: offscreen
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python 3.14
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+    - name: Install uv
+      uses: astral-sh/setup-uv@v3
+      with:
+        enable-cache: true
+    - name: Sync dependencies from lockfile
+      run: uv sync --all-extras --frozen
+    - name: Test binary NDAX to verified reports and CLI
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force build/test-artifacts/headless | Out-Null
+        uv run pytest tests/battery_analysis/e2e/test_headless_pipeline.py tests/battery_analysis/e2e/test_headless_cli.py --basetemp=build/test-artifacts/headless/temp --junitxml=build/test-artifacts/headless/junit.xml 2>&1 | Tee-Object -FilePath build/test-artifacts/headless/pytest.log
+        $testExitCode = $LASTEXITCODE
+        exit $testExitCode
+    - name: Upload headless test logs and generated reports
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: battery-analysis-headless-e2e
+        path: build/test-artifacts/headless/
+        if-no-files-found: warn
+        retention-days: 7
+
   release:
     runs-on: windows-latest
     permissions:
       contents: write
-    needs: build-and-test
+    needs: [build-and-test, headless-e2e]
     env:
       PYTHONIOENCODING: utf-8
       PYTHONUTF8: 1

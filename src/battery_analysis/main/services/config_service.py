@@ -178,8 +178,9 @@ class ConfigService(BaseService):
                     from battery_analysis.utils.config_migration import run_migrations
 
                     all_data = self._config_manager.get_all()
+                    previous_version = all_data.get("version", 0)
                     migrated = run_migrations(all_data)
-                    if migrated.get("version", 0) > all_data.get("version", 0):
+                    if migrated.get("version", 0) > previous_version:
                         self._config_manager.replace_all(migrated)
                         self._config_manager.write_config(str(self._config_path))
                         self.logger.info("Config migrated to v%d", migrated["version"])

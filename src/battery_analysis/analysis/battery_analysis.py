@@ -29,7 +29,10 @@ from battery_analysis.reports.info_csv_writer import (
 from battery_analysis.utils.battery_classifier import battery_type_code
 from battery_analysis.utils.exceptions import BatteryAnalysisException
 from battery_analysis.utils.file_finder import scan_sorted_ndax
-from battery_analysis.utils.quality_requirements import build_expectations
+from battery_analysis.utils.quality_requirements import (
+    build_expectations,
+    qualification_applicability,
+)
 from battery_analysis.utils.readers.xlsx_reader import (
     extract_test_date_from_xls,
     read_xlsx_sheets,
@@ -209,10 +212,8 @@ class BatteryAnalysis:
                     "end": self.listTimeStamp[1],
                     "test_date": self.test_date,
                 })
-            required = [(e.current_ma, e.cutoff_v) for e in build_expectations(self.listTestInfo)]
-            # Match the report's fallback when the model/construction cannot derive a PDF cell.
-            if not required:
-                required = [(max(self.listCurrentLevel), 2.25)]
+            applicable, _ = qualification_applicability(self.listTestInfo)
+            required = [(e.current_ma, e.cutoff_v) for e in build_expectations(self.listTestInfo)] if applicable else []
             for current, voltage in required:
                 if not any(abs(float(c) - current) < 1e-6 for c in self.listCurrentLevel) or not any(abs(float(v) - voltage) < 1e-6 for v in self.listVoltageLevel):
                     self.anomalies.append({"file": "<batch>", "type": "required_slot_missing", "current": current, "voltage": voltage,
@@ -260,7 +261,7 @@ class BatteryAnalysis:
                 allowed = None
             self.analysis_audit: dict[str, Any] = {
                 "input_context": {
-                    "source": "submitted TestInfo snapshot (GUI fields; defaults from BatteryConfig/Rules, may be edited)",
+                    "source": "explicit submitted TestInfo snapshot (GUI or automation task)",
                     "battery_type": self.listTestInfo[0],
                     "battery_type_code": battery_type_code(self.listTestInfo[0]) if self.listTestInfo[0] else "",
                     "model": self.listTestInfo[2],

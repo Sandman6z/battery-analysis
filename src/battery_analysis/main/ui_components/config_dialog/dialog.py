@@ -6,6 +6,7 @@ import copy
 import logging
 
 from PyQt6 import QtWidgets as QW
+from PyQt6.QtGui import QFontMetrics
 
 from battery_analysis.i18n.language_manager import _
 from battery_analysis.main.ui_components.config_dialog.battery_config_page import (
@@ -34,9 +35,27 @@ class ConfigDialog(QW.QDialog):
         self._working_data = copy.deepcopy(raw_data) if isinstance(raw_data, dict) else {}
 
         self.setWindowTitle(_("Configuration"))
-        self.setMinimumSize(760, 560)
+        available = self.screen().availableGeometry()
+        self.setMinimumSize(min(1080, available.width() - 40), min(680, available.height() - 60))
+        self.resize(min(1380, available.width() - 40), min(900, available.height() - 60))
+        # Item-view corners must not clip the bottom row under the application theme.
         self._setup_ui()
         self._populate_data()
+        for view in self.findChildren(QW.QAbstractItemView):
+            if isinstance(view, (QW.QTableWidget, QW.QListWidget)):
+                view.setStyleSheet(view.styleSheet() + "QTableWidget, QListWidget { border: 0px; border-radius: 0px; padding: 4px 4px 10px 4px; } QTableWidget QComboBox { min-width: 0px; padding: 3px 6px; border-radius: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 5px; border: 1px solid #357abd; }")
+            if isinstance(view, QW.QTableWidget):
+                metrics = QFontMetrics(view.horizontalHeader().font())
+                for column in range(view.columnCount()):
+                    label = view.horizontalHeaderItem(column)
+                    if label is not None:
+                        width = max(metrics.horizontalAdvance(line) for line in label.text().splitlines()) + 28
+                        for row in range(view.rowCount()):
+                            combo = view.cellWidget(row, column)
+                            if isinstance(combo, QW.QComboBox):
+                                text_width = max((combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count())), default=0)
+                                width = max(width, text_width + 64)
+                        view.setColumnWidth(column, max(view.columnWidth(column), width))
 
     def _setup_ui(self):
         layout = QW.QVBoxLayout(self)

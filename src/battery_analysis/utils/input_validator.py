@@ -147,7 +147,9 @@ class InputValidator:
             if not val:
                 continue
             try:
-                positive = int(str(val).strip()) > 0
+                import math
+                parsed = float(str(val).strip()) if field_name == "required_usable_capacity" else int(str(val).strip())
+                positive = math.isfinite(parsed) and parsed > 0
             except (TypeError, ValueError):
                 positive = False
             if not positive:

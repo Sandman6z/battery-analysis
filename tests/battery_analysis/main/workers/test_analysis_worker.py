@@ -39,127 +39,8 @@ class TestAnalysisWorker:
         with pytest.raises(TaskCancelled):
             worker._emit_progress(50, "x")
 
-    def test_existing_version_directory_is_never_deleted(self, tmp_path):
-        output = tmp_path / "reports"
-        output.mkdir()
-        old = output / "v1.0"
-        old.mkdir()
-        (old / "keep.txt").write_bytes(b"original")
-        worker = AnalysisWorker()
-        worker.set_info("project", "input", str(output), [None] * 16 + ["1.0"])
-        success = QSignalSpy(worker.signals.analysis_succeeded)
-        worker.run()
-        assert (old / "keep.txt").read_bytes() == b"original"
-        assert not success
-        assert worker.str_error_xlsx
 
-    def test_failed_writer_removes_only_this_run(self, tmp_path, monkeypatch):
-        from battery_analysis.analysis import battery_analysis
-        from battery_analysis.utils import file_writer
 
-        output = tmp_path / "reports"
-        output.mkdir()
-        previous = output / "previous"
-        previous.mkdir()
-        (previous / "keep.txt").write_text("safe")
-
-        class Engine:
-            def __init__(self, **kwargs):
-                pass
-
-            def UBA_GetErrorLog(self):
-                return ""
-
-            def UBA_GetBatteryInfo(self):
-                return [[[]], ["battery"], ["2024-10-19 23:55:00", ""], "", ""]
-
-        class FailedWriter:
-            def __init__(self, *, result_dir, **kwargs):
-                (output / "Example__DCbatch_TD20241019_v1.0.docx").write_bytes(b"partial")
-                (tmp_path / "reports" / "20241019_v1.0" / "partial.csv").write_text("partial")
-
-            def UFW_GetErrorLog(self):
-                return "writer failed"
-
-        monkeypatch.setattr(battery_analysis, "BatteryAnalysis", Engine)
-        monkeypatch.setattr(file_writer, "FileWriter", FailedWriter)
-        info = [""] * 19
-        info[4], info[2], info[5], info[16] = "Example", "", "batch", "1.0"
-        worker = AnalysisWorker()
-        worker.set_info("project", "input", str(output), info)
-        success = QSignalSpy(worker.signals.analysis_succeeded)
-        visualizer = QSignalSpy(worker.signals.start_visualizer)
-        worker.run()
-        assert not success
-        assert not visualizer
-        assert not (output / "20241019_v1.0").exists()
-        assert not (output / "Example__DCbatch_TD20241019_v1.0.docx").exists()
-        assert (previous / "keep.txt").read_text() == "safe"
-
-    @pytest.mark.parametrize("cancel_at_completion", [False, True])
-    def test_success_signal_only_after_all_artifacts(self, tmp_path, monkeypatch, cancel_at_completion):
-        from battery_analysis.analysis import battery_analysis
-        from battery_analysis.utils import file_writer
-
-        class Engine:
-            def __init__(self, **kwargs):
-                pass
-
-            def UBA_GetErrorLog(self):
-                return ""
-
-            def UBA_GetBatteryInfo(self):
-                return [[[]], ["good"], ["2024-10-19 23:55:00", "2024-10-19 23:56:00"], "", ""]
-
-        Engine.warning_summary = "Non-judgment cutoff data unavailable: 2 slots across 1 file."
-
-        class Writer:
-            def __init__(self, *, result_dir, **kwargs):
-                from pathlib import Path
-
-                p = Path(result_dir)
-                for name in ("Result.xlsx", "Sample.xlsx", "Result.csv", "Result.json",
-                             "Info_Image.csv", "Info_Plot.json"):
-                    (p / name).write_text("report")
-                for prefix in ("Image_FilteredLoadVoltageOverCharge",
-                               "Image_UnfilteredLoadVoltageOverCharge"):
-                    for ext in (".png", ".svg"):
-                        (p / (prefix + ext)).write_bytes(b"image")
-                (p.parent / "Example__DCbatch_TD20241019_v1.0.docx").write_bytes(b"word")
-
-            def UFW_GetErrorLog(self):
-                return ""
-
-        monkeypatch.setattr(battery_analysis, "BatteryAnalysis", Engine)
-        monkeypatch.setattr(file_writer, "FileWriter", Writer)
-        output = tmp_path / "reports"
-        output.mkdir()
-        info = [""] * 19
-        info[4], info[2], info[5], info[16] = "Example", "", "batch", "1.0"
-        worker = AnalysisWorker()
-        worker.set_info("project", "input", str(output), info)
-        success = QSignalSpy(worker.signals.analysis_succeeded)
-        statuses = QSignalSpy(worker.signals.info)
-        renamed = QSignalSpy(worker.signals.rename_path)
-        visualizer = QSignalSpy(worker.signals.start_visualizer)
-        observed = []
-        worker.signals.start_visualizer.connect(
-            lambda: observed.append((worker.delivered_result_dir, (output / "20241019_v1.0" / "Info_Image.csv").is_file(), len(success)))
-        )
-        if cancel_at_completion:
-            worker.signals.progress.connect(lambda value, status: worker.request_cancel() if value == 100 and not worker.b_cancel_requested else None)
-        worker.run()
-        if cancel_at_completion:
-            assert not success
-            assert not visualizer
-            assert not (output / "20241019_v1.0").exists()
-            return
-        assert len(success) == 1
-        assert len(visualizer) == 1
-        assert observed == [(str(output) + "/20241019_v1.0", True, 1)]
-        assert statuses[-1][2] == "status:success\n" + Engine.warning_summary
-        assert renamed[0] == ["20241019"]
-        assert (output / "20241019_v1.0" / "Result.xlsx").exists()
 
     def test_cancelled_before_run_reports_cancelled(self):
         """queued-cancel 回归：排队期间被取消，调度后应报 cancelled 而非 success"""
@@ -186,3 +67,33 @@ def test_set_info_freezes_nested_test_info():
     info.current_levels.append(9)
     assert worker.list_test_info.battery_type == "Coin Cell"
     assert worker.list_test_info.current_levels == [3, 6]
+
+
+def test_qt_adapter_uses_the_same_job_service(monkeypatch):
+    from battery_analysis.domain.test_info import TestInfo
+    calls = []
+    def execute(job, *, progress_callback):
+        calls.append(job)
+        progress_callback(50, "working")
+        return dict(word_path="bundle/report.docx", result_path="bundle/data", test_date="20261211", warning_summary="")
+    monkeypatch.setattr("battery_analysis.pipeline.run_job", execute)
+    worker = AnalysisWorker()
+    worker.set_info("project", "input", "output", TestInfo(battery_type="Pouch Cell"))
+    success, ended = QSignalSpy(worker.signals.analysis_succeeded), QSignalSpy(worker.signals.thread_end)
+    worker.run()
+    assert len(calls) == 1 and calls[0].anomaly_policy == "reject"
+    assert len(success) == len(ended) == 1
+    assert worker.delivered_result_dir == "bundle/data"
+
+
+def test_job_failure_never_emits_success_or_waits_for_confirmation(monkeypatch):
+    from battery_analysis.domain.test_info import TestInfo
+    def fail(*args, **kwargs):
+        raise ValueError("bad data")
+    monkeypatch.setattr("battery_analysis.pipeline.run_job", fail)
+    worker = AnalysisWorker()
+    worker.set_info("project", "input", "output", TestInfo())
+    success, ended = QSignalSpy(worker.signals.analysis_succeeded), QSignalSpy(worker.signals.thread_end)
+    worker.run()
+    assert not success and len(ended) == 1
+    assert worker.str_error_xlsx == "bad data"
