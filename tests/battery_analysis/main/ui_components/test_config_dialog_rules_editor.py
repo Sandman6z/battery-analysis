@@ -121,3 +121,113 @@ class TestRulesEditorSpecMethodCombo:
         widget = self.editor._table_coin.cellWidget(0, SPEC_METHOD_COL)
         assert [widget.itemText(i) for i in range(widget.count())] == ["1S1P", "4S1P"]
         assert widget.currentText() == "1S1P"  # 已有值不丢
+
+
+    def test_capacity_editors_reject_nonintegers(self):
+        from PyQt6.QtGui import QValidator
+
+        from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH
+        self.editor.set_rules(['Model/1S1P/300/300//1/Pouch Cell/Standard'])
+        table = self.editor._table_pouch
+        editor = table.itemDelegateForColumn(3).createEditor(table, None, table.model().index(0, 3))
+        for value in ["-1", "1.5", "nan", "1e3", str(MAX_CAPACITY_MAH + 1)]:
+            assert editor.validator().validate(value, 0)[0] != QValidator.State.Acceptable
+        assert editor.validator().validate("500", 0)[0] == QValidator.State.Acceptable
+
+    def test_reference_cc_is_derived_and_not_editable(self):
+        from PyQt6.QtCore import Qt
+        self.editor.set_rules(['Model/1S1P/300/300//999/Pouch Cell/Standard'])
+        table = self.editor._table_pouch
+        assert table.item(0, 4).text() == "1"
+        assert not table.item(0, 4).flags() & Qt.ItemFlag.ItemIsEditable
+        table.item(0, 3).setText("500")
+        assert table.item(0, 4).text() == "2"
+        assert self.editor.rules()[0].split('/')[5] == '999'  # Hidden legacy metadata only.
+
+    def test_scheme_is_closed_choice_and_survives_row_removal(self):
+        self.editor.set_rules(['A/1S1P/4000/4000//50/Pouch Cell/Hermes',
+                               'B/1S1P/4000/4000//10/Pouch Cell/Standard'])
+        table = self.editor._table_pouch
+        table.removeRow(0)
+        combo = table.cellWidget(0, 5)
+        assert not combo.isEditable()
+        combo.setCurrentIndex(combo.findData("Hermes"))
+        assert table.item(0, 4).text() == "50"
+        assert self.editor.rules()[0].endswith('/Hermes')
+
+    def test_nameless_partial_row_is_not_silently_discarded(self):
+        import pytest
+        self.editor._add_row()
+        self.editor._table_coin.item(0, 2).setText("300")
+        with pytest.raises(ValueError, match="model name"):
+            self.editor.rules()
+
+    def test_invalid_row_blocks_save_before_replacing_configuration(self):
+        from unittest.mock import Mock, patch
+
+        from PyQt6.QtWidgets import QMainWindow
+
+        from battery_analysis.main.ui_components.config_dialog import ConfigDialog
+        window = QMainWindow()
+        service = Mock()
+        service.get_config_value.return_value = {"battery": {"rules": []}}
+        window._get_service = Mock(return_value=service)
+        dialog = ConfigDialog(window)
+        editor = dialog._page_battery._rules_editor
+        editor.set_rules(['A/1S1P/0/300//1/Pouch Cell/Standard'])
+        with patch('PyQt6.QtWidgets.QMessageBox.critical') as error:
+            dialog._on_save()
+        error.assert_called_once()
+        service.replace_all_config.assert_not_called()
+        service.save_config.assert_not_called()
+        dialog.close()
+        window.close()
+
+    def test_disk_save_failure_restores_previous_in_memory_configuration(self):
+        from unittest.mock import Mock, patch
+
+        from PyQt6.QtWidgets import QMainWindow
+
+        from battery_analysis.main.ui_components.config_dialog import ConfigDialog
+        window = QMainWindow()
+        service = Mock()
+        original = {"battery": {"rules": []}}
+        service.get_config_value.return_value = original
+        service.replace_all_config.return_value = True
+        service.save_config.return_value = False
+        window._get_service = Mock(return_value=service)
+        dialog = ConfigDialog(window)
+        with patch('PyQt6.QtWidgets.QMessageBox.critical') as error:
+            dialog._on_save()
+        error.assert_called_once()
+        assert service.replace_all_config.call_count == 2
+        assert service.replace_all_config.call_args.args[0] == original
+        assert dialog.result() == 0
+        dialog.close()
+        window.close()
+
+    def test_unfinished_number_is_not_silently_replaced_by_old_value(self):
+        import pytest
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtTest import QTest
+        from PyQt6.QtWidgets import QLineEdit
+
+        from battery_analysis.domain.battery_rule import validate_rules
+        self.editor.set_rules(['A/1S1P/300/300//1/Pouch Cell/Standard'])
+        self.editor._tabs.setCurrentIndex(1)
+        self.editor.show()
+        QTest.qWait(20)
+        table = self.editor._table_pouch
+        for value in ('0', '2147483648', ''):
+            table.editItem(table.item(0, 3))
+            QTest.qWait(10)
+            line = next(w for w in table.findChildren(QLineEdit) if w.isVisible())
+            QTest.keyClick(line, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+            QTest.keyClick(line, Qt.Key.Key_Backspace)
+            QTest.keyClicks(line, value)
+            QTest.keyClick(line, Qt.Key.Key_Return)
+            QTest.qWait(10)
+            assert table.item(0, 3).text() == value
+            with pytest.raises(ValueError, match='capacity'):
+                validate_rules(self.editor.rules())
+        self.editor.close()

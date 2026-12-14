@@ -64,3 +64,14 @@ class TestSpecificationsKeyRemoved:
             'CR2450/1S1P/600/550/380/1.0/Coin Cell/Standard',
             'CP361730/1S1P/300/300/75%/1/Pouch Cell/Standard',
         ]
+
+
+def test_invalid_rules_cannot_bypass_validation_via_direct_set(tmp_path):
+    from battery_analysis.main.services.config_service import ConfigService
+    service = ConfigService()
+    path = tmp_path / "config.json"
+    assert service.load_config(str(path))
+    before = path.read_bytes()
+    assert service.set_config_value("battery.rules", ["Bad/1S1P/0/300//1/Pouch Cell/Standard"])
+    assert not service.save_config()
+    assert path.read_bytes() == before

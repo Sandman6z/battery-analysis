@@ -106,11 +106,11 @@ class TestApplySpecificationRules:
         mixin._apply_specification_rules()
         assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == required
 
-    def test_missing_freezer_rule_does_not_reuse_room_capacity(self):
+    def test_freezer_limit_comes_from_temperature_not_hidden_legacy_rule(self):
         mixin = make_mixin(spec="CR2450", temperature="Freezer Temperature")
         mixin.main_window.lineEdit_RequiredUseableCapacity.setText("380")
         mixin._apply_specification_rules()
-        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == ""
+        assert mixin.main_window.lineEdit_RequiredUseableCapacity.value == "280"
 
     def test_matching_method_is_not_hidden_by_first_rule(self):
         mixin = make_mixin(spec="CR2450", method="1S2P", temperature="Freezer Temperature",

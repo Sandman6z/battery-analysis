@@ -1,12 +1,37 @@
 """Rules 表格编辑器（按 Coin Cell / Pouch Cell 分栏）"""
 
 from PyQt6 import QtWidgets as QW
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QIntValidator
 
+from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH
 from battery_analysis.main.ui_components.config_dialog.constants import (
     RULE_COLUMNS,
     SPEC_METHOD_COL,
 )
+from battery_analysis.utils.pouch_profiles import pouch_band
+
+
+class _CapacityDelegate(QW.QStyledItemDelegate):
+    def createEditor(self, parent, option, index):
+        editor = QW.QLineEdit(parent)
+        editor.setValidator(QIntValidator(1, MAX_CAPACITY_MAH, editor))
+        editor.setMaxLength(10)
+        return editor
+
+    def eventFilter(self, editor, event):
+        if isinstance(editor, QW.QLineEdit) and not editor.hasAcceptableInput():
+            confirming = event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            if event.type() == QEvent.Type.FocusOut or confirming:
+                # Qt otherwise discards intermediate values such as 0 on focus loss.
+                self.commitData.emit(editor)
+                self.closeEditor.emit(editor, QW.QAbstractItemDelegate.EndEditHint.NoHint)
+                return True
+        return super().eventFilter(editor, event)
+
+    def setModelData(self, editor, model, index):
+        # Preserve an unfinished number so Save can explain it instead of saving the old value.
+        model.setData(index, editor.text(), Qt.ItemDataRole.EditRole)
 
 
 class _RulesEditor(QW.QGroupBox):
@@ -31,6 +56,12 @@ class _RulesEditor(QW.QGroupBox):
         self._table_unassigned = self._make_table()
         self._tabs.addTab(self._table_unassigned, "Unassigned (move to correct type)")
         self._tables = [self._table_coin, self._table_pouch, self._table_unassigned]
+        note = QW.QLabel("Model names are labels. Select actual category and construction in the main window. "
+                           "Analysis Capacity drives capacity bands and limits. Reference CC is read-only; NDAX records the actual test.")
+        note.setWordWrap(True)
+        vbox.addWidget(note)
+        for table in self._tables:
+            table.itemChanged.connect(lambda item, table=table: self._refresh_reference(table, item.row()))
 
         btn_row = QW.QHBoxLayout()
         btn_add = QW.QPushButton("+ Add Rule")
@@ -75,6 +106,16 @@ class _RulesEditor(QW.QGroupBox):
         table.horizontalHeader().setMinimumSectionSize(100)
         for column, width in enumerate((180, 115, 190, 200, 135, 140)):
             table.setColumnWidth(column, width)
+        for column in (2, 3):
+            table.setItemDelegateForColumn(column, _CapacityDelegate(table))
+        tips = ("Model identifier; does not determine construction or capacity band.",
+                "Series/parallel connection. Published capacity limits may not cover every pack configuration.",
+                f"Datasheet mAh: integer 1–{MAX_CAPACITY_MAH}. This is an application limit, not a PDF capacity ceiling.",
+                f"Analysis mAh: integer 1–{MAX_CAPACITY_MAH}. Drives bands and percentage limits; verify differences from the datasheet.",
+                "General performance CC reference from the standard, not a command sent to the tester.",
+                "Standard: generic pouch or CR2450 protocol. Hermes: dedicated spiral protocol, not selected by model name.")
+        for column, tip in enumerate(tips):
+            table.horizontalHeaderItem(column).setToolTip(tip)
         # 设置表头背景颜色，避免黑色看不清
         table.setStyleSheet("QTableWidget::item { padding: 4px; } QHeaderView::section { background-color: #4a90d9; color: white; padding: 4px; border: 1px solid #357abd; }")
         return table
@@ -132,6 +173,8 @@ class _RulesEditor(QW.QGroupBox):
         for col in range(len(RULE_COLUMNS)):
             table.setItem(row, col, QW.QTableWidgetItem(""))
         self._set_method_combo(table, row)
+        self._set_profile_combo(table, row, "Standard")
+        self._refresh_reference(table, row)
         table.setCurrentCell(row, 0)
         table.editItem(table.item(row, 0))
 
@@ -144,6 +187,7 @@ class _RulesEditor(QW.QGroupBox):
             table.removeRow(row)
 
     def _fill_table(self, table, rules):
+        previous = table.blockSignals(True)
         table.setRowCount(0)
         for rule in rules:
             parts = str(rule).split("/")
@@ -153,7 +197,11 @@ class _RulesEditor(QW.QGroupBox):
             for col, index in enumerate((0, 1, 2, 3, 5, 7)):
                 table.setItem(row, col, QW.QTableWidgetItem(parts[index]))
             table.item(row, 0).setData(Qt.ItemDataRole.UserRole, parts[4])
+            table.item(row, 0).setData(Qt.ItemDataRole.UserRole + 1, parts[5])
             self._set_method_combo(table, row, parts[1])
+            self._set_profile_combo(table, row, parts[7] or "Standard")
+            self._refresh_reference(table, row)
+        table.blockSignals(previous)
 
     def _read_table(self, table, rows=None):
         result = []
@@ -163,11 +211,49 @@ class _RulesEditor(QW.QGroupBox):
             for col in range(len(RULE_COLUMNS)):
                 widget = table.cellWidget(row, col)
                 item = table.item(row, col)
-                values.append(widget.currentText().strip() if isinstance(widget, QW.QComboBox) else item.text().strip() if item else "")
+                values.append((widget.currentData() if col == 5 else widget.currentText().strip()) if isinstance(widget, QW.QComboBox) else item.text().strip() if item else "")
             if values[0]:
                 legacy = table.item(row, 0).data(Qt.ItemDataRole.UserRole) or ""
-                result.append("/".join([*values[:4], legacy, values[4], kind, values[5] or "Standard"]))
+                recorded_cc = table.item(row, 0).data(Qt.ItemDataRole.UserRole + 1) or values[4]
+                result.append("/".join([*values[:4], legacy, recorded_cc, kind, values[5]]))
+            elif any(values[2:4]) or values[5] not in {"", "Standard"}:
+                raise ValueError(f"Row {row + 1}: enter a model name or remove the unfinished row")
         return result
+
+    def _set_profile_combo(self, table, row, value):
+        combo = QW.QComboBox()
+        choices = [("Generic pouch (capacity bands)", "Standard"), ("Hermes (dedicated spiral)", "Hermes")] if table is self._table_pouch else [("CR2450 standard / freezer", "Standard")]
+        if table is self._table_unassigned:
+            choices = [("Unassigned: move to a category", value)]
+            combo.setEnabled(False)
+        for label, token in choices:
+            combo.addItem(label, token)
+        index = combo.findData(value)
+        if index < 0:
+            combo.addItem(value + " (invalid)", value)
+            index = combo.count() - 1
+        combo.setCurrentIndex(index)
+        combo.currentTextChanged.connect(lambda: self._refresh_reference(
+            table, next((r for r in range(table.rowCount()) if table.cellWidget(r, 5) is combo), table.rowCount())))
+        table.setCellWidget(row, 5, combo)
+
+    def _refresh_reference(self, table, row):
+        if row >= table.rowCount():
+            return
+        previous = table.blockSignals(True)
+        item = table.item(row, 4)
+        if item is not None:
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            try:
+                profile = table.cellWidget(row, 5)
+                capacity = int(table.item(row, 3).text())
+                current = (50 if profile and profile.currentData() == "Hermes" else
+                           pouch_band(capacity).cc_ma if table is self._table_pouch else
+                           1 if table is self._table_coin else None)
+                item.setText(str(current) if current is not None else "")
+            except (ValueError, AttributeError):
+                item.setText("")
+        table.blockSignals(previous)
 
     def set_rules(self, rules):
         for table, kind in zip(self._tables, ("Coin Cell", "Pouch Cell", "Unassigned")):

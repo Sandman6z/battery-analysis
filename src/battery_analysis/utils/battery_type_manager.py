@@ -31,10 +31,11 @@ class BatteryTypeManager:
 
     def profile_for(self, model, method):
         self.type_for(model)
-        profiles = {p[7] if len(p) > 7 else "Standard" for p in self.rules if p[0] == model and p[1] == method}
-        if len(profiles) != 1 or not profiles <= {"Standard", "Hermes"}:
-            raise ValueError(f"Configure a unique requirement profile for {model!r}/{method}")
-        return self.require_profile(profiles.pop(), self.type_for(model))
+        from battery_analysis.domain.battery_rule import BatteryRule
+        matches = [p for p in self.rules if p[0] == model and len(p) > 1 and p[1] == method]
+        if len(matches) != 1:
+            raise ValueError(f"Configure one rule for {model!r}/{method}; remove duplicates")
+        return BatteryRule.parse("/".join(matches[0])).profile
 
     @staticmethod
     def require_profile(profile, battery_type):
@@ -45,10 +46,8 @@ class BatteryTypeManager:
         return profile
 
     def validate(self):
-        self.specifications()
-        for parts in self.rules:
-            if self.rule_type("/".join(parts)) in TYPES:
-                self.profile_for(parts[0], parts[1])
+        from battery_analysis.domain.battery_rule import validate_rules
+        validate_rules(["/".join(parts) for parts in self.rules])
 
     @staticmethod
     def require_type(value):

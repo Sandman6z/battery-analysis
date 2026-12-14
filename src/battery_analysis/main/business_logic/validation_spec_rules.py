@@ -4,15 +4,9 @@ check_batterytype / check_specification 及其辅助查询。"""
 
 from typing import TYPE_CHECKING
 
-from battery_analysis.main.handlers.temperature_handler import TemperatureType
-
 if TYPE_CHECKING:
     from battery_analysis.main.main_window import Main
-from battery_analysis.utils.battery_type_manager import BatteryTypeManager
-from battery_analysis.utils.pulse_currents import (
-    FREEZER_REQUIRED_CAPACITY_MAH,
-    required_useable_capacity_from_rule,
-)
+
 
 
 class ValidationSpecRulesMixin:
@@ -130,15 +124,11 @@ class ValidationSpecRulesMixin:
         """Fill nominal capacities and display the standard-derived threshold."""
         self.main_window.lineEdit_DatasheetNominalCapacity.setText(f"{rule_parts[2]}")
         self.main_window.lineEdit_CalculationNominalCapacity.setText(f"{rule_parts[3]}")
-        required = required_useable_capacity_from_rule(
-            "/".join(rule_parts),
-            self.main_window.comboBox_ConstructionMethod.currentText(),
-        )
         from battery_analysis.utils.quality_requirements import build_expectations
         info = [""] * 20
         info[0] = self.main_window.comboBox_BatteryType.currentText() if hasattr(self.main_window, "comboBox_BatteryType") else rule_parts[6]
         info[1:4] = [self.main_window.comboBox_ConstructionMethod.currentText(), rule_parts[0], rule_parts[1]]
-        info[7], info[9], info[17] = self.main_window.comboBox_Temperature.currentText(), rule_parts[3], str(required or "")
+        info[7], info[9], info[17] = self.main_window.comboBox_Temperature.currentText(), rule_parts[3], ""
         info[19] = rule_parts[7] if len(rule_parts) > 7 else "Standard"
         try:
             expectations = build_expectations(info)
@@ -169,17 +159,6 @@ class ValidationSpecRulesMixin:
         for parts in candidates:
             if parts[0] != matched_spec or parts[1] != method:
                 continue
-            rule = "/".join(parts)
-            required = required_useable_capacity_from_rule(rule)
-            if BatteryTypeManager(rules).type_for(matched_spec) == "Coin Cell" and required in (FREEZER_REQUIRED_CAPACITY_MAH, 380):
-                temperature = self.main_window.comboBox_Temperature.currentText()
-                # 旧配置用 280/380 区分冷冻/常温；温度权威始终是 NDAX StepName。
-                rule_temperature = (
-                    TemperatureType.FREEZER.value if required == FREEZER_REQUIRED_CAPACITY_MAH
-                    else TemperatureType.ROOM.value
-                )
-                if temperature != rule_temperature:
-                    continue
             self._fill_spec_rule_fields(parts)
             return
 

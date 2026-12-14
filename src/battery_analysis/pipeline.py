@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from battery_analysis.domain.battery_rule import nominal_capacity
 from battery_analysis.domain.test_info import TestInfo
 
 
@@ -74,9 +75,7 @@ def prepare_job(job: AnalysisJob, *, hash_inputs=True):
         if re.search(r'[<>:"/\\|?*\x00-\x1f]', str(getattr(info, name))):
             raise ValueError(f"Unsafe filename characters in {name}")
     for name in ("datasheet_nominal_capacity", "calculation_nominal_capacity"):
-        value = float(getattr(info, name))
-        if not math.isfinite(value) or value <= 0 or not value.is_integer():
-            raise ValueError(f"{name} must be a positive integer")
+        nominal_capacity(getattr(info, name), name)
     different = float(info.datasheet_nominal_capacity) != float(info.calculation_nominal_capacity)
     if job.capacity_basis not in {None, "datasheet", "calculation"} or (different and job.capacity_basis is None):
         raise ValueError("Different nominal capacities require explicit capacity_basis: datasheet or calculation")

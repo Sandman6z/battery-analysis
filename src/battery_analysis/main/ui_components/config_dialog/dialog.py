@@ -103,8 +103,12 @@ class ConfigDialog(QW.QDialog):
             self._page_battery.collect_data()
             self._page_equipment.collect_data()
             self._page_test.collect_data()
-            self._config_service.replace_all_config(self._working_data)
-            self._config_service.save_config()
+            original = copy.deepcopy(self._config_service.get_config_value(""))
+            if not self._config_service.replace_all_config(self._working_data):
+                raise ValueError("Configuration was rejected; no changes saved")
+            if not self._config_service.save_config():
+                self._config_service.replace_all_config(original)
+                raise OSError("Configuration could not be written; changes were not saved")
             self.accept()
         except Exception as e:
             self.logger.error("Failed to save configuration: %s", e)

@@ -99,6 +99,9 @@ class ConfigService(BaseService):
             bool: 设置是否成功
         """
         try:
+            from battery_analysis.utils.battery_type_manager import BatteryTypeManager
+            if "rules" in data.get("battery", {}):
+                BatteryTypeManager(data["battery"]["rules"]).validate()
             self._config_manager.replace_all(data)
             self._loaded = True
             return True
@@ -115,6 +118,10 @@ class ConfigService(BaseService):
         """
         try:
             if self._config_path and self._config_manager.is_loaded():
+                from battery_analysis.domain.battery_rule import validate_rules
+                rules = self._config_manager.get("battery.rules")
+                if rules is not None:
+                    validate_rules(rules)
                 success = self._config_manager.write_config(str(self._config_path))
                 if success:
                     self.logger.info("Config saved to: %s", self._config_path)

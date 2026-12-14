@@ -496,6 +496,14 @@ QLabel[data-status="info"] {
    Table styles
    ============================================ */
 
+QListWidget {
+    background-color: #f5f0e8;
+    alternate-background-color: #ede9e3;
+    color: #3d3229;
+    selection-background-color: #27ae60;
+    selection-color: white;
+}
+
 QTableWidget {
     border: none;
     background-color: #f5f0e8;
@@ -933,7 +941,7 @@ QScrollBar::sub-page:horizontal {
 /* ── Tooltip ── */
 
 QToolTip {
-    background-color: #3d3229;
+    background-color: {bg_tooltip};
     color: #ffffff;
     border: 1px solid #27ae60;
     border-radius: 4px;
