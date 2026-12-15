@@ -780,3 +780,15 @@ msgstr "以后无需再准备 Excel 文件夹。只需点击 NDAX 路径旁的�
 
 msgid "Got it"
 msgstr "知道了"
+
+msgid "Check for Updates"
+msgstr "检查更新"
+
+msgid "You already have the latest version."
+msgstr "当前已是最新版本。"
+
+msgid "Version {version} is available. Open the download page?"
+msgstr "发现新版本 {version}。是否打开下载页面？"
+
+msgid "Unable to check for updates. Check your connection or visit GitHub Releases."
+msgstr "无法检查更新。请检查网络连接，或访问 GitHub 发布页面。"

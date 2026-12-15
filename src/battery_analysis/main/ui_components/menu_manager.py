@@ -117,6 +117,9 @@ class MenuManager:
         """
         # 菜单动作连接
         self.main_window.actionExit.triggered.connect(self.main_window.dialog_manager.handle_exit)
+        self.main_window.actionCheckForUpdates.triggered.connect(
+            self.main_window.help_manager.check_for_updates
+        )
         self.main_window.actionAbout.triggered.connect(self.main_window.dialog_manager.handle_about)
         self.main_window.actionUser_Mannual.triggered.connect(self.main_window.help_manager.show_user_manual)
         self.main_window.actionOnline_Help.triggered.connect(self.main_window.dialog_manager.show_online_help)

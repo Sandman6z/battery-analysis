@@ -143,6 +143,9 @@ class UIBuilder:
         mw.actionOnline_Help = QG.QAction(_("Online Help"), mw)
         mw.actionOnline_Help.setObjectName("actionOnline_Help")
 
+        mw.actionCheckForUpdates = QG.QAction(_("Check for Updates"), mw)
+        mw.actionCheckForUpdates.setObjectName("actionCheckForUpdates")
+
         mw.actionAbout = QG.QAction(_("About"), mw)
         mw.actionAbout.setObjectName("actionAbout")
 
@@ -200,4 +203,5 @@ class UIBuilder:
         help_menu.addAction(mw.actionUser_Mannual)
         help_menu.addAction(mw.actionOnline_Help)
         help_menu.addSeparator()
+        help_menu.addAction(mw.actionCheckForUpdates)
         help_menu.addAction(mw.actionAbout)

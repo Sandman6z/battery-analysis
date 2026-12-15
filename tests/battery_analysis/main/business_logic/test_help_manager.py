@@ -2,11 +2,14 @@
 help_manager测试
 """
 
+import io
+import json
 from unittest.mock import MagicMock, Mock, patch
 
+import pytest
 from PyQt6.QtCore import QUrl
 
-from battery_analysis.main.business_logic.help_manager import HelpManager
+from battery_analysis.main.business_logic.help_manager import HelpManager, _fetch_update
 
 
 class TestHelpManager:
@@ -81,3 +84,48 @@ class TestHelpManager:
 
                 # 验证结果
                 mock_warning.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("tag", "assets", "expected"),
+    [
+        ("v5.10.0", [{"name": "battery-analyzer_5.10.0_x64.exe", "state": "uploaded"}], "v5.10.0"),
+        ("v5.2.0", [], None),
+        ("v5.1.0", [], None),
+    ],
+)
+def test_check_release_compares_versions_numerically(tag, assets, expected):
+    data = {"tag_name": tag, "assets": assets}
+    with patch(
+        "battery_analysis.main.business_logic.help_manager.urlopen",
+        return_value=io.BytesIO(json.dumps(data).encode()),
+    ) as request:
+        assert _fetch_update("5.2.0") == expected
+    assert request.call_args.kwargs["timeout"] == 8
+
+
+def test_new_release_without_windows_build_is_unavailable():
+    data = {"tag_name": "v6.0.0", "assets": []}
+    with (
+        patch(
+            "battery_analysis.main.business_logic.help_manager.urlopen",
+            return_value=io.BytesIO(json.dumps(data).encode()),
+        ),
+        pytest.raises(ValueError, match="no Windows executable"),
+    ):
+        _fetch_update("5.2.0")
+
+
+def test_update_network_failure_restores_menu_action():
+    window = Mock()
+    manager = HelpManager(window)
+    manager._update_tasks = Mock()
+    manager.check_for_updates()
+    window.actionCheckForUpdates.setEnabled.assert_called_once_with(False)
+
+    with patch("battery_analysis.main.business_logic.help_manager.QW.QMessageBox.warning") as warning:
+        on_error = manager._update_tasks.run_async.call_args.args[2]
+        on_error("network timeout")
+
+    window.actionCheckForUpdates.setEnabled.assert_called_with(True)
+    warning.assert_called_once()

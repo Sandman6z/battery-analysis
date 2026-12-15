@@ -20,6 +20,7 @@ _WIDGET_TEXTS = [
     ("label_Version", "Report Ver."),
     ("label_ReportedBy", "Reported By"),
     ("pushButton_Run", "Run"),
+    ("actionCheckForUpdates", "Check for Updates"),
     # 测试配置区
     ("label_TesterLocation", "Tester Location"),
     ("label_TestedBy", "Tested By"),

@@ -82,6 +82,7 @@ class MainWindowState:
     spinBox_AcceleratedAging: QW.QSpinBox
     spinBox_Temperature: QW.QSpinBox
     actionAbout: QG.QAction
+    actionCheckForUpdates: QG.QAction
     actionAnalyze_Data: QG.QAction
     actionBatteryChartViewer: QG.QAction
     actionConfiguration: QG.QAction
