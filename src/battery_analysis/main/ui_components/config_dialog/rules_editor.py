@@ -1,7 +1,7 @@
 """Rules 表格编辑器（按 Coin Cell / Pouch Cell 分栏）"""
 
 from PyQt6 import QtWidgets as QW
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, QPersistentModelIndex, QSignalBlocker, Qt, QTimer
 from PyQt6.QtGui import QIntValidator
 
 from battery_analysis.domain.battery_rule import MAX_CAPACITY_MAH, analysis_capacity
@@ -64,6 +64,9 @@ class _RulesEditor(QW.QGroupBox):
         note = QW.QLabel("Analysis: Coin 600 → 550mAh; Pouch = datasheet. Choose actual type/construction in the main window.")
         note.setWordWrap(True)
         vbox.addWidget(note)
+
+        for table in self._tables:
+            table.itemChanged.connect(lambda item, table=table: self._check_model_edit(table, item))
 
         btn_row = QW.QHBoxLayout()
         btn_add = QW.QPushButton("+ Add Rule")
@@ -154,7 +157,81 @@ class _RulesEditor(QW.QGroupBox):
 
     def _set_method_combo(self, table: QW.QTableWidget, row: int, value: str = "") -> None:
         table.setItem(row, SPEC_METHOD_COL, None)
-        table.setCellWidget(row, SPEC_METHOD_COL, self._make_method_combo(value))
+        combo = self._make_method_combo(value)
+        table.setCellWidget(row, SPEC_METHOD_COL, combo)
+        index = QPersistentModelIndex(table.model().index(row, 0))
+        combo.setProperty("previousMethod", combo.currentIndex())
+        combo.currentIndexChanged.connect(
+            lambda choice: self._check_method_edit(table, index, combo, choice)
+        )
+
+    def _duplicate(self, table, row):
+        model = table.item(row, 0).text().strip().casefold()
+        method = table.cellWidget(row, SPEC_METHOD_COL)
+        if not model or method is None or not method.currentText().strip():
+            return None
+        for other in self._tables:
+            for pos in range(other.rowCount()):
+                item = other.item(pos, 0)
+                combo = other.cellWidget(pos, SPEC_METHOD_COL)
+                if (
+                    (other is not table or pos != row)
+                    and item is not None and item.text().strip().casefold() == model
+                    and combo is not None and combo.currentText() == method.currentText()
+                ):
+                    return other, pos
+        return None
+
+    def _check_model_edit(self, table, item):
+        if item.column() != 0:
+            return
+        duplicate = self._duplicate(table, item.row())
+        role = Qt.ItemDataRole.UserRole + 2
+        with QSignalBlocker(table):
+            if duplicate:
+                item.setText(item.data(role) or "")
+            else:
+                item.setData(role, item.text())
+        if duplicate:
+            self._show_duplicate(*duplicate)
+
+    def _check_method_edit(self, table, index, combo, choice):
+        if not index.isValid() or table.signalsBlocked():
+            return
+        duplicate = self._duplicate(table, index.row())
+        if duplicate is None:
+            combo.setProperty("previousMethod", choice)
+            return
+        with QSignalBlocker(combo):
+            combo.setCurrentIndex(combo.property("previousMethod"))
+        self._show_duplicate(*duplicate)
+
+    def _show_duplicate(self, table, row):
+        item = table.item(row, 0)
+        method = table.cellWidget(row, SPEC_METHOD_COL).currentText()
+        QW.QMessageBox.warning(
+            self, "Duplicate rule",
+            f"{item.text()} / {method} already exists. Edit the existing rule.",
+        )
+        self._tabs.setCurrentWidget(table)
+        table.setCurrentCell(row, 0)
+        table.scrollToItem(item)
+        index = QPersistentModelIndex(table.model().index(row, 0))
+
+        def highlight(selected):
+            if index.isValid():
+                if selected:
+                    table.selectRow(index.row())
+                else:
+                    table.clearSelection()
+
+        for delay, selected in ((180, False), (360, True), (540, False), (720, True)):
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda selected=selected: highlight(selected))
+            timer.timeout.connect(timer.deleteLater)
+            timer.start(delay)
+
 
     @staticmethod
     def _cell_type(rule: str) -> str:
@@ -194,6 +271,7 @@ class _RulesEditor(QW.QGroupBox):
             table.insertRow(row)
             for col, index in enumerate((0, 1, 2, 7)):
                 table.setItem(row, col, QW.QTableWidgetItem(parts[index]))
+            table.item(row, 0).setData(Qt.ItemDataRole.UserRole + 2, parts[0])
             table.item(row, 0).setData(Qt.ItemDataRole.UserRole, parts[4])
             table.item(row, 0).setData(Qt.ItemDataRole.UserRole + 1, parts[5])
             self._set_method_combo(table, row, parts[1])

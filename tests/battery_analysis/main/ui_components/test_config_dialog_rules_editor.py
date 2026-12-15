@@ -263,3 +263,27 @@ class TestRulesEditorSpecMethodCombo:
         self.editor._table_pouch.selectRow(0)
         self.editor._move_rows(self.editor._table_coin)
         assert self.editor.rules()[0].split('/')[3] == '550'
+
+    def test_duplicate_method_is_rejected_and_existing_rule_flashes(self, monkeypatch):
+        from PyQt6.QtTest import QTest
+        from PyQt6.QtWidgets import QMessageBox
+
+        messages = []
+        monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args[-1]))
+        self.editor.set_rules([
+            "CR2450/1S1P/600/550/380/1/Coin Cell/Standard",
+            "cr2450/1S2P/1200/1200//1/Coin Cell/Standard",
+        ])
+        table = self.editor._table_coin
+        selections = []
+        table.itemSelectionChanged.connect(lambda: selections.append(
+            [index.row() for index in table.selectionModel().selectedRows()]
+        ))
+
+        combo = table.cellWidget(1, SPEC_METHOD_COL)
+        combo.setCurrentText("1S1P")
+        QTest.qWait(850)
+
+        assert combo.currentText() == "1S2P"
+        assert "CR2450 / 1S1P already exists" in messages[0]
+        assert selections == [[0], [], [0], [], [0]]

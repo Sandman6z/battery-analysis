@@ -66,7 +66,7 @@ def validate_rules(rules):
     for number, text in enumerate(rules, 1):
         try:
             rule = BatteryRule.parse(text)
-            key = (rule.model, rule.connection)
+            key = (rule.model.casefold(), rule.connection)
             if key in seen:
                 raise ValueError("Duplicate model and connection; keep a single rule")
             if owners.setdefault(rule.model, rule.battery_type) != rule.battery_type:
