@@ -72,7 +72,8 @@ def test_set_info_freezes_nested_test_info():
 def test_qt_adapter_uses_the_same_job_service(monkeypatch):
     from battery_analysis.domain.test_info import TestInfo
     calls = []
-    def execute(job, *, progress_callback):
+    def execute(job, *, progress_callback, desktop_layout):
+        assert desktop_layout
         calls.append(job)
         progress_callback(50, "working")
         return dict(word_path="bundle/report.docx", result_path="bundle/data", test_date="20261211", warning_summary="")

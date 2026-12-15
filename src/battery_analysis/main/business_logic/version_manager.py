@@ -24,6 +24,9 @@ def delivered_versions(output_path):
     versions = set()
     for path in Path(output_path).iterdir():
         match = re.search(r"(?:^|_)v(\d+(?:\.\d+){1,2})(?:\.docx)?$", path.name)
+        if not match and path.is_dir():
+            # Count bundles previously delivered by the desktop pipeline.
+            match = re.fullmatch(r"run-[0-9a-f]{16}-v(\d+(?:\.\d+){1,2})", path.name)
         if match:
             versions.add(parse_version(match.group(1)))
     return versions

@@ -7,6 +7,9 @@ if TYPE_CHECKING:
     from battery_analysis.main.main_window import Main
 
 
+TEMPERATURE_MAX_C = 120
+
+
 class TemperatureType(Enum):
     ROOM = "Room Temperature"
     FREEZER = "Freezer Temperature"
@@ -37,6 +40,7 @@ class TemperatureHandler:
         self.main_window.comboBox_Temperature.setCurrentText(temperature_type.value)
         self.main_window.comboBox_Temperature.setEnabled(False)
         is_freezer = temperature_type == TemperatureType.FREEZER
+        self.main_window.spinBox_Temperature.setMaximum(0 if is_freezer else TEMPERATURE_MAX_C)
         self.main_window.spinBox_Temperature.setEnabled(True)
         # Recipe names identify a use case, not the test's measured temperature.
         if previous != temperature_type.value:

@@ -59,11 +59,11 @@ class NdaxPathGuide(QW.QWidget):
         widget = target
         while widget is not None:
             self._watched.append(widget)
-            widget.installEventFilter(self)
             if widget is parent:
                 break
             widget = widget.parentWidget()
         self._position()
+        QW.QApplication.instance().installEventFilter(self)
 
     def _apply_theme(self) -> None:
         engine = get_theme_engine()
@@ -98,10 +98,17 @@ class NdaxPathGuide(QW.QWidget):
         self.update()
 
     def eventFilter(self, watched, event):
-        if watched is self.target and event.type() == QC.QEvent.Type.MouseButtonPress:
-            if event.button() == QC.Qt.MouseButton.LeftButton:
-                self.finish()
-        elif event.type() in (QC.QEvent.Type.Move, QC.QEvent.Type.Resize):
+        if (
+            event.type() == QC.QEvent.Type.MouseButtonPress
+            and event.button() == QC.Qt.MouseButton.LeftButton
+            and self.isVisible()
+            and isinstance(watched, QW.QWidget)
+            and watched.window() is self.window()
+            and watched is not self.done_button
+        ):
+            self.finish()
+            return watched is not self.target
+        if event.type() in (QC.QEvent.Type.Move, QC.QEvent.Type.Resize) and watched in self._watched:
             self._position()
         return super().eventFilter(watched, event)
 
@@ -123,8 +130,7 @@ class NdaxPathGuide(QW.QWidget):
 
     def finish(self) -> None:
         self.settings.setValue(GUIDE_SETTING_KEY, True)
-        for widget in self._watched:
-            widget.removeEventFilter(self)
+        QW.QApplication.instance().removeEventFilter(self)
         self.hide()
         self.target.setFocus(QC.Qt.FocusReason.OtherFocusReason)
         self.deleteLater()

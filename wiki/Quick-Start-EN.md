@@ -54,9 +54,22 @@ Use **Tools → Configuration** for models, manufacturers, people, equipment and
 2. Read any profile mismatch, freezer-temperature or anomaly notice before deciding; do not blindly confirm every dialog.
 3. On success, choose **Open Report** or **Open Path**.
 
-**Software versions and report versions are independent.** A report version is suggested from the NDAX checksum and existing deliveries. A manual version must be unused and at least the automatic baseline and highest delivered version. `4.01` and `4.1` are the same version; changing the test date does not allow reuse.
+### Report Versions and Output Folders
 
-> Do not delete `SHA256.csv` to bypass validation. After changing input or migrating from Excel, reselect the input folder and wait for checksum refresh. A run counts as successful only after required outputs pass checks; failed/cancelled runs do not increase the success count.
+When you select **Run**, the desktop app uses the value in **Version** for that run. The results folder and Word report share this version. The date comes from the NDAX measurement timestamps. The app version is tracked separately.
+
+For a test dated `20260708` and report version `1.0`, the app places the `20260708_v1.0` folder and `Nanfu_CR2450_DCR6ETFR_TD20260708_v1.0.docx` side by side in `3_analysis results`.
+
+| Situation | Suggested version |
+|---|---|
+| First analysis with no version history in the output folder | `1.0` |
+| Rerun the same NDAX batch | After successful report generation, increment the last component for the next run, for example `1.0 → 1.1 → 1.2` |
+| Analyze a new NDAX batch in the same output folder | Suggest the next major version from the batch history, for example `2.0` for the second batch after the first reaches `1.2` |
+| The suggested version is at or below the highest version already delivered | Increment the highest delivered version, for example from `1.2` to `1.3` |
+
+The app computes a checksum from the NDAX file contents and records batches and successful runs in `SHA256.csv`. Editing fields such as temperature or manufacturer keeps the same batch record. Failed or canceled runs do not increase the success count.
+
+You can edit **Version** before running. If the target folder or Word file already exists, the app preserves the existing output. Previously generated folders such as `run-…-v1.2` also count toward the version history used for suggestions.
 
 ### Handling Anomalies
 

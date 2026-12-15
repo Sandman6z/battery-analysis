@@ -163,7 +163,23 @@ def _migrate_v10(config):
     return config
 
 
-CURRENT_CONFIG_VERSION = 10  # 代码期望的配置版本
+@register_migration(11, "Restore category for two legacy pouch rules")
+def _migrate_v11(config):
+    battery = config.get("battery", {})
+    rules = battery.get("rules")
+    if isinstance(rules, list):
+        replacements = {
+            f"{rule}/Unassigned/Standard": f"{rule}/Pouch Cell/Standard"
+            for rule in (
+                "CP5022121/1S1P/3500/3500/85%/10",
+                "CF224642T/1S1P/850/850/85%/2",
+            )
+        }
+        battery["rules"] = [replacements.get(str(rule), rule) for rule in rules]
+    return config
+
+
+CURRENT_CONFIG_VERSION = 11  # 代码期望的配置版本
 
 
 def run_migrations(config: dict[str, Any]) -> dict[str, Any]:

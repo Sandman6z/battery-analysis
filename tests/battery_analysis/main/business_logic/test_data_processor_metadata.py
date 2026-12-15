@@ -36,11 +36,11 @@ def metadata_ui(tmp_path, monkeypatch):
     values = {
         "BatteryConfig/BatteryType": ["Coin Cell", "Pouch Cell"],
         "BatteryConfig/ConstructionMethod": ["Spiral Type", "Laminate Type"],
-        "BatteryConfig/SpecificationTypeCoinCell": ["CR2032"],
+        "BatteryConfig/SpecificationTypeCoinCell": ["CR2032", "CR2450"],
         "BatteryConfig/SpecificationTypePouchCell": ["LP503048", "LP603040"],
         "BatteryConfig/SpecificationMethod": ["1S1P"],
         "BatteryConfig/Manufacturer": ["Example", "Other"],
-        "BatteryConfig/Rules": ['LP503048/1S1P/100/100/85%|75%//Pouch Cell/Standard', 'LP603040/1S1P/100/100/85%|75%//Pouch Cell/Standard'],
+        "BatteryConfig/Rules": ['CR2450/1S1P/600/550/380/1/Coin Cell/Standard', 'LP503048/1S1P/100/100/85%|75%//Pouch Cell/Standard', 'LP603040/1S1P/100/100/85%|75%//Pouch Cell/Standard'],
     }
     mw = SimpleNamespace(construction_method="", specification_type="", checker_battery_type=Mock(),
                          checker_input_xlsx=Mock(), statusBar_BatteryAnalysis=Mock())
@@ -269,3 +269,30 @@ def test_same_category_import_resolves_model_in_reordered_dropdown(metadata_ui):
 
     assert combo.currentText() == "LP503048"
     assert combo.currentIndex() == 1
+
+
+@pytest.mark.parametrize("temperature, required", [("Freezer Temperature", "280"), ("Room Temperature", "380")])
+def test_unselected_category_fills_coin_capacities_from_configured_model(metadata_ui, temperature, required):
+    mw, dp, root = metadata_ui
+    mw.comboBox_BatteryType.setCurrentIndex(-1)
+    mw.comboBox_Temperature.setCurrentText(temperature)
+
+    import_file(mw, dp, root / "A" / "1_ndax", "BTS83_CR2450-1S1P_QA Test_F.ndax")
+
+    assert mw.comboBox_BatteryType.currentText() == "Coin Cell"
+    assert mw.comboBox_Specification_Type.currentText() == "CR2450"
+    assert mw.lineEdit_DatasheetNominalCapacity.text() == "600"
+    assert mw.lineEdit_CalculationNominalCapacity.text() == "550"
+    assert mw.lineEdit_RequiredUseableCapacity.text() == required
+    assert mw.comboBox_Specification_Type.receivers(mw.comboBox_Specification_Type.currentIndexChanged) == 1
+
+
+@pytest.mark.parametrize("name", ["CR24540-1S1P", "CR2450_LP503048-1S1P"])
+def test_unselected_category_requires_an_unambiguous_model(metadata_ui, name):
+    mw, dp, root = metadata_ui
+    mw.comboBox_BatteryType.setCurrentIndex(-1)
+
+    import_file(mw, dp, root / "A" / "1_ndax", f"BTS83_{name}.ndax")
+
+    assert mw.comboBox_BatteryType.currentText() == ""
+    assert mw.lineEdit_DatasheetNominalCapacity.text() == ""

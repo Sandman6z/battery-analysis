@@ -13,8 +13,8 @@ from battery_analysis.utils.config_migration import (
 
 
 class TestVersion:
-    def test_current_version_is_9(self):
-        assert CURRENT_CONFIG_VERSION == 10
+    def test_current_version_is_11(self):
+        assert CURRENT_CONFIG_VERSION == 11
 
 
 class TestMigrateV3OrphanKeys:
@@ -127,3 +127,16 @@ class TestMigrateV5PdfRules:
         assert rules[0].split("/")[5] == "2"  # <1200: 2mA/10h
         assert rules[1].split("/")[5] == "50"  # Hermes: 50mA/1h
         assert rules[2].split("/")[5] == "5"  # 2000-3000: 5mA/4h
+
+
+def test_v11_restores_only_known_legacy_pouch_rules():
+    known = ["CP5022121/1S1P/3500/3500/85%/10", "CF224642T/1S1P/850/850/85%/2"]
+    custom = "CF224642T/1S2P/850/850/85%/2/Unassigned/Standard"
+    explicit = "CF224642T/1S1P/850/850/85%/2/Coin Cell/Standard"
+    config = {"version": 10, "battery": {
+        "rules": [*(f"{rule}/Unassigned/Standard" for rule in known), custom, explicit],
+    }}
+
+    assert run_migrations(config)["battery"]["rules"] == [
+        *(f"{rule}/Pouch Cell/Standard" for rule in known), custom, explicit,
+    ]

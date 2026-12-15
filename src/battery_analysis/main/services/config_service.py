@@ -5,6 +5,7 @@
 """
 
 import os
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ class ConfigService(BaseService):
         self._config_manager: JsonConfigManager = JsonConfigManager()
         self._config_path: Path | None = None
         self._loaded = False
+        self._loaded_rules = None
 
     def get_config_value(self, key: str, default: Any = None) -> Any:
         """
@@ -120,10 +122,12 @@ class ConfigService(BaseService):
             if self._config_path and self._config_manager.is_loaded():
                 from battery_analysis.domain.battery_rule import validate_rules
                 rules = self._config_manager.get("battery.rules")
-                if rules is not None:
+                # Equipment edits can be saved alongside unchanged legacy rules.
+                if rules is not None and rules != self._loaded_rules:
                     validate_rules(rules)
                 success = self._config_manager.write_config(str(self._config_path))
                 if success:
+                    self._loaded_rules = deepcopy(rules)
                     self.logger.info("Config saved to: %s", self._config_path)
                 return success
             else:
@@ -159,6 +163,7 @@ class ConfigService(BaseService):
                 self._config_manager.set_defaults(DEFAULT_CONFIG)
                 self._config_manager.write_config(str(self._config_path))
                 self._loaded = True
+                self._loaded_rules = deepcopy(self._config_manager.get("battery.rules"))
                 self.logger.info("First run, created default config file: %s", self._config_path)
                 return True
 
@@ -196,6 +201,7 @@ class ConfigService(BaseService):
                         "Config migration failed (continuing with old config): %s", migrate_err
                     )
 
+                self._loaded_rules = deepcopy(self._config_manager.get("battery.rules"))
                 self.logger.info("Config loaded: %s", self._config_path)
             else:
                 self.logger.warning("Config file load failed: %s", self._config_path)
