@@ -347,20 +347,19 @@ class DataProcessor:
                 mw.construction_method = mw.comboBox_ConstructionMethod.itemText(c)
                 break
 
-        all_spec_types = mw.config_manager.get_config("BatteryConfig/SpecificationTypeCoinCell") + mw.config_manager.get_config(
-            "BatteryConfig/SpecificationTypePouchCell"
-        )
+        model_combo = mw.comboBox_Specification_Type
+        visible_models = [model_combo.itemText(index) for index in range(model_combo.count())]
         all_spec_methods = mw.config_manager.get_config("BatteryConfig/SpecificationMethod")
 
         input_dir = mw.lineEdit_InputPath.text()
         matched_type = filename_parser.set_specification_type(
-            filename, all_spec_types, mw.comboBox_Specification_Type
+            filename, visible_models, model_combo
         )
         if matched_type is None:
             # NDAX 常以通道/样品编号命名，型号在 1_ndax 的直接父目录（项目名）中。
             project_name = os.path.basename(os.path.dirname(os.path.normpath(input_dir)))
             matched_type = filename_parser.set_specification_type(
-                project_name, all_spec_types, mw.comboBox_Specification_Type
+                project_name, visible_models, model_combo
             )
         self._record_metadata_source("comboBox_Specification_Type", matched_type, input_dir)
         # 无法从文件名或项目名识别已配置型号，不等于用户尚未添加规则。

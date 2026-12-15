@@ -448,6 +448,9 @@ class TestSpecMethodDefault1S1P:
             combo = Mock()
             combo.count.return_value = 0
             setattr(self.mock_main_window, name, combo)
+        models = self.mock_main_window.comboBox_Specification_Type
+        models.count.return_value = 2
+        models.itemText.side_effect = ["CR2450", "CP5022121"].__getitem__
         self.mock_main_window.lineEdit_BatchDateCode = Mock()
         self.mock_main_window.config_manager = Mock()
         self.mock_cs = Mock()
@@ -568,6 +571,9 @@ class TestMissingRulesNotice:
             combo = Mock()
             combo.count.return_value = 0
             setattr(self.mock_main_window, name, combo)
+        models = self.mock_main_window.comboBox_Specification_Type
+        models.count.return_value = 2
+        models.itemText.side_effect = ["CR2450", "CP5022121"].__getitem__
         self.mock_main_window.lineEdit_BatchDateCode = Mock()
         self.mock_main_window.config_manager = Mock()
         self.mock_cs = Mock()

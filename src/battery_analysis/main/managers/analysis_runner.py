@@ -181,6 +181,8 @@ class AnalysisRunner:
         profile = manager.profile_for(model, method)
         construction = self.main_window.comboBox_ConstructionMethod.currentText()
         battery_type = manager.require_type(self.main_window.comboBox_BatteryType.currentText())
+        if manager.type_for(model) != battery_type:
+            raise ValueError("The model does not belong to the selected battery type in Rules")
         if battery_type == "Pouch Cell" and construction not in {"Spiral Type", "Laminate Type"}:
             raise ValueError("Select the actual construction in the main window")
         required = self.main_window.lineEdit_RequiredUseableCapacity.text()

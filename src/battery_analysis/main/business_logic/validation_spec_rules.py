@@ -24,6 +24,7 @@ class ValidationSpecRulesMixin:
         current_type = self.main_window.comboBox_BatteryType.currentText()
 
         if not current_type:
+            self.main_window.specification_type = ""
             # 未选择电池类型 → 禁用相关控件
             self.main_window.comboBox_ConstructionMethod.setEnabled(False)
             self.main_window.comboBox_ConstructionMethod.setCurrentIndex(-1)
@@ -70,7 +71,7 @@ class ValidationSpecRulesMixin:
         except (TypeError, AttributeError):
             pass
         self.main_window.comboBox_Specification_Type.clear()
-        self.main_window.comboBox_Specification_Type.addItems(self._get_all_specifications())
+        self.main_window.comboBox_Specification_Type.addItems(self._get_specifications(current_type))
         self.main_window.comboBox_Specification_Type.setEnabled(True)
         self.main_window.comboBox_Specification_Method.setEnabled(True)
         self.main_window.comboBox_Specification_Type.setCurrentIndex(-1)
@@ -89,22 +90,19 @@ class ValidationSpecRulesMixin:
         self.main_window.comboBox_Specification_Method.currentIndexChanged.connect(
             self.main_window.check_specification
         )
+        self.check_specification()
 
     def _restore_parsed_construction(self) -> None:
         """Construction is explicitly selected by the user in the main UI."""
         return
 
-    def _get_all_specifications(self) -> list:
-        """从配置中获取所有规格型号（不分电池类型）"""
-        coin = (
-            self.main_window.config_manager.get_config("BatteryConfig/SpecificationTypeCoinCell")
-            or []
-        )
-        pouch = (
-            self.main_window.config_manager.get_config("BatteryConfig/SpecificationTypePouchCell")
-            or []
-        )
-        return coin + pouch
+    def _get_specifications(self, battery_type: str) -> list:
+        suffix = {"Coin Cell": "CoinCell", "Pouch Cell": "PouchCell"}.get(battery_type)
+        if suffix is None:
+            return []
+        return self.main_window.config_manager.get_config(
+            f"BatteryConfig/SpecificationType{suffix}"
+        ) or []
 
     def check_specification(self) -> None:
         """Model selection fills data; actual battery type/construction stay manual."""

@@ -214,11 +214,13 @@ def test_specification_method_change_preserves_same_type_construction(rules_ui):
     assert float(mw.lineEdit_RequiredUseableCapacity.text()) == 75
 
 
-def test_direct_type_selection_preserves_model_data(rules_ui):
+def test_switching_type_clears_incompatible_model(rules_ui):
     mw, _ = rules_ui
     mw.comboBox_BatteryType.setCurrentText("Coin Cell")
-    assert mw.comboBox_Specification_Type.currentText() == "LP503048"
-    assert mw.specification_type == "LP503048"
+    assert mw.comboBox_Specification_Type.currentText() == ""
+    assert mw.comboBox_Specification_Type.itemText(0) == "CR2032"
+    assert mw.specification_type == ""
+    assert mw.lineEdit_RequiredUseableCapacity.text() == ""
     assert not mw.comboBox_ConstructionMethod.isEnabled()
 
 
@@ -227,7 +229,8 @@ def test_model_selection_does_not_override_selected_type(rules_ui):
     mw.comboBox_Specification_Type.setCurrentText("CR2032")
     rules.check_specification()
     assert mw.comboBox_BatteryType.currentText() == "Pouch Cell"
-    assert mw.comboBox_Specification_Type.currentText() == "CR2032"
+    assert mw.comboBox_Specification_Type.findText("CR2032") == -1
+    assert mw.comboBox_Specification_Type.currentText() == "LP503048"
     assert mw.comboBox_ConstructionMethod.currentText() == "Laminate Type"
 
 

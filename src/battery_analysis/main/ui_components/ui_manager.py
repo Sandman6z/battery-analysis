@@ -405,16 +405,6 @@ class UIManager:
             self.main_window.config_manager.get_config("BatteryConfig/ConstructionMethod"),
             ["Spiral Type", "Laminate Type"],
         )
-        self.main_window.comboBox_Specification_Type.addItems(
-            self.main_window.config_manager.get_config("BatteryConfig/SpecificationTypeCoinCell")
-        )
-        self.main_window.comboBox_Specification_Type.addItems(
-            self.main_window.config_manager.get_config("BatteryConfig/SpecificationTypePouchCell")
-        )
-        if self.main_window.comboBox_Specification_Type.count() == 0:
-            self.main_window.comboBox_Specification_Type.addItems(
-                ["CR2032", "CR2450", "LP503048", "LP603040"]
-            )
         self._add_items_with_fallback(
             self.main_window.comboBox_Specification_Method,
             self.main_window.config_manager.get_config("BatteryConfig/SpecificationMethod"),
