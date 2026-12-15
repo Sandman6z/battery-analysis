@@ -243,3 +243,29 @@ def test_main_ui_connects_user_metadata_events():
     window = Mock()
     UIManager(window).connect_widget()
     window.data_processor.connect_metadata_edit_signals.assert_called_once_with()
+
+@pytest.mark.parametrize("coin_location", ["filename", "project"])
+def test_coin_metadata_cannot_select_pouch_model_by_index(metadata_ui, coin_location):
+    window, processor, root = metadata_ui
+    directory = root / ("CR2032" if coin_location == "project" else "A") / "1_ndax"
+    filename = "Example_CR2032_1S1P.ndax" if coin_location == "filename" else "channel-01.ndax"
+
+    import_file(window, processor, directory, filename)
+
+    assert window.comboBox_BatteryType.currentText() == "Pouch Cell"
+    assert window.comboBox_ConstructionMethod.currentText() == "Laminate Type"
+    assert window.comboBox_Specification_Type.currentIndex() == -1
+    assert window.lineEdit_DatasheetNominalCapacity.text() == ""
+
+
+def test_same_category_import_resolves_model_in_reordered_dropdown(metadata_ui):
+    window, processor, root = metadata_ui
+    combo = window.comboBox_Specification_Type
+    combo.clear()
+    combo.addItems(["LP603040", "LP503048"])
+    combo.setCurrentIndex(-1)
+
+    import_file(window, processor, root / "A" / "1_ndax", AUTO_FILE)
+
+    assert combo.currentText() == "LP503048"
+    assert combo.currentIndex() == 1
