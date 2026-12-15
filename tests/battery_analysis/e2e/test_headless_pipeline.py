@@ -106,3 +106,15 @@ def test_report_verdict_for_nonreference_or_partial_samples(tmp_path, scenario):
     if scenario == "aged":
         assert result['judgment_cells'] == []
         assert result['reference_judgment_cells']
+
+
+def test_desktop_reports_use_original_date_and_version_layout(tmp_path):
+    job = job_for(tmp_path)
+    output = Path(job.output_path)
+    result = run_job(job, desktop_layout=True)
+    expected = output / f"{result['test_date']}_v1.0"
+    assert Path(result["result_path"]) == expected
+    assert len(list(expected.glob("*.xlsx"))) == 2
+    assert Path(result["word_path"]).parent == output
+    assert Path(result["word_path"]).name.endswith("_v1.0.docx")
+    assert set(output.iterdir()) == {expected, Path(result["word_path"])}

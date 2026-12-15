@@ -6,6 +6,7 @@
 
 import logging
 import os
+import re
 import zipfile
 
 from battery_analysis.i18n.language_manager import _
@@ -347,20 +348,18 @@ class DataProcessor:
                 mw.construction_method = mw.comboBox_ConstructionMethod.itemText(c)
                 break
 
-        all_spec_types = mw.config_manager.get_config("BatteryConfig/SpecificationTypeCoinCell") + mw.config_manager.get_config(
-            "BatteryConfig/SpecificationTypePouchCell"
-        )
-        all_spec_methods = mw.config_manager.get_config("BatteryConfig/SpecificationMethod")
-
         input_dir = mw.lineEdit_InputPath.text()
-        matched_type = filename_parser.set_specification_type(
-            filename, all_spec_types, mw.comboBox_Specification_Type
-        )
+        project_name = os.path.basename(os.path.dirname(os.path.normpath(input_dir)))
+        if not mw.comboBox_BatteryType.currentText():
+            self._select_configured_battery_type(filename, project_name)
+
+        model_combo = mw.comboBox_Specification_Type
+        visible_models = [model_combo.itemText(index) for index in range(model_combo.count())]
+        all_spec_methods = mw.config_manager.get_config("BatteryConfig/SpecificationMethod")
+        matched_type = filename_parser.set_specification_type(filename, visible_models, model_combo)
         if matched_type is None:
-            # NDAX 常以通道/样品编号命名，型号在 1_ndax 的直接父目录（项目名）中。
-            project_name = os.path.basename(os.path.dirname(os.path.normpath(input_dir)))
             matched_type = filename_parser.set_specification_type(
-                project_name, all_spec_types, mw.comboBox_Specification_Type
+                project_name, visible_models, model_combo
             )
         self._record_metadata_source("comboBox_Specification_Type", matched_type, input_dir)
         # 无法从文件名或项目名识别已配置型号，不等于用户尚未添加规则。
@@ -391,6 +390,30 @@ class DataProcessor:
         mw.listCurrentLevel = recipe_levels(os.path.join(mw.lineEdit_InputPath.text(), filename))
 
         mw.cc_current = filename_parser.extract_cc_current(filename)
+
+    def _select_configured_battery_type(self, filename, project_name):
+        """Select a category only when a configured model identifies it uniquely."""
+        mw = self.main_window
+        models_by_type = {
+            kind: mw.config_manager.get_config(f"BatteryConfig/SpecificationType{suffix}")
+            for kind, suffix in (("Coin Cell", "CoinCell"), ("Pouch Cell", "PouchCell"))
+        }
+        for name in (filename, project_name):
+            matches = {
+                kind for kind, models in models_by_type.items()
+                if any(
+                    model and re.search(
+                        rf"(?<![A-Za-z0-9]){re.escape(model)}(?![A-Za-z0-9])", name, re.IGNORECASE
+                    )
+                    for model in models
+                )
+            }
+            if matches:
+                if len(matches) == 1:
+                    mw.comboBox_BatteryType.setCurrentText(matches.pop())
+                    # Changing category rebuilds the model list and reconnects its slots.
+                    self._disconnect_specification_signals()
+                return
 
     def _lookup_pulse_currents_from_table(self, filename) -> list:
         """文件名未携带脉冲电流时，按型号/容量查表兜底获取脉冲电流档位

@@ -16,6 +16,7 @@ import PyQt6.QtGui as QG
 import PyQt6.QtWidgets as QW
 
 from battery_analysis.i18n import _
+from battery_analysis.main.handlers.temperature_handler import TEMPERATURE_MAX_C
 
 if TYPE_CHECKING:
     from battery_analysis.main.main_window import Main
@@ -498,7 +499,7 @@ class BatteryAnalysisTab(QW.QWidget):
         mw.spinBox_Temperature.setObjectName("spinBox_Temperature")
         mw.spinBox_Temperature.setFont(_FONT)
         mw.spinBox_Temperature.setMinimum(-60)
-        mw.spinBox_Temperature.setMaximum(120)
+        mw.spinBox_Temperature.setMaximum(TEMPERATURE_MAX_C)
         sp_sb = QW.QSizePolicy(QW.QSizePolicy.Policy.Expanding, QW.QSizePolicy.Policy.Fixed)
         mw.spinBox_Temperature.setSizePolicy(sp_sb)
         hl_temp.addWidget(mw.spinBox_Temperature)

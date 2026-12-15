@@ -13,7 +13,7 @@ METHODS = ["1S1P", "1S2P", "2S1P"]
 
 class TestRulesEditorSpecMethodCombo:
     def test_no_editable_percentage_or_construction_column(self):
-        assert len(RULE_COLUMNS) == 5
+        assert len(RULE_COLUMNS) == 4
         assert "Required Useable Capacity" not in RULE_COLUMNS
         assert "Construction" not in RULE_COLUMNS
         assert "Battery Type" not in RULE_COLUMNS
@@ -135,25 +135,19 @@ class TestRulesEditorSpecMethodCombo:
             assert editor.validator().validate(value, 0)[0] != QValidator.State.Acceptable
         assert editor.validator().validate("500", 0)[0] == QValidator.State.Acceptable
 
-    def test_reference_cc_is_derived_and_not_editable(self):
-        from PyQt6.QtCore import Qt
+    def test_hidden_legacy_cc_survives_capacity_edit(self):
         self.editor.set_rules(['Model/1S1P/300/300//999/Pouch Cell/Standard'])
-        table = self.editor._table_pouch
-        assert table.item(0, 3).text() == "1"
-        assert not table.item(0, 3).flags() & Qt.ItemFlag.ItemIsEditable
-        table.item(0, 2).setText("500")
-        assert table.item(0, 3).text() == "2"
-        assert self.editor.rules()[0].split('/')[5] == '999'  # Hidden legacy metadata only.
+        self.editor._table_pouch.item(0, 2).setText("500")
+        assert self.editor.rules()[0].split('/')[5] == '999'
 
     def test_scheme_is_closed_choice_and_survives_row_removal(self):
         self.editor.set_rules(['A/1S1P/4000/4000//50/Pouch Cell/Hermes',
                                'B/1S1P/4000/4000//10/Pouch Cell/Standard'])
         table = self.editor._table_pouch
         table.removeRow(0)
-        combo = table.cellWidget(0, 4)
+        combo = table.cellWidget(0, 3)
         assert not combo.isEditable()
         combo.setCurrentIndex(combo.findData("Hermes"))
-        assert table.item(0, 3).text() == "50"
         assert self.editor.rules()[0].endswith('/Hermes')
 
     def test_nameless_partial_row_is_not_silently_discarded(self):
@@ -269,3 +263,27 @@ class TestRulesEditorSpecMethodCombo:
         self.editor._table_pouch.selectRow(0)
         self.editor._move_rows(self.editor._table_coin)
         assert self.editor.rules()[0].split('/')[3] == '550'
+
+    def test_duplicate_method_is_rejected_and_existing_rule_flashes(self, monkeypatch):
+        from PyQt6.QtTest import QTest
+        from PyQt6.QtWidgets import QMessageBox
+
+        messages = []
+        monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args[-1]))
+        self.editor.set_rules([
+            "CR2450/1S1P/600/550/380/1/Coin Cell/Standard",
+            "cr2450/1S2P/1200/1200//1/Coin Cell/Standard",
+        ])
+        table = self.editor._table_coin
+        selections = []
+        table.itemSelectionChanged.connect(lambda: selections.append(
+            [index.row() for index in table.selectionModel().selectedRows()]
+        ))
+
+        combo = table.cellWidget(1, SPEC_METHOD_COL)
+        combo.setCurrentText("1S1P")
+        QTest.qWait(850)
+
+        assert combo.currentText() == "1S2P"
+        assert "CR2450 / 1S1P already exists" in messages[0]
+        assert selections == [[0], [], [0], [], [0]]

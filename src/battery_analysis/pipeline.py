@@ -181,8 +181,11 @@ def validate_outputs(root, info, battery_info, expected_result):
     return result_dir, documents[0]
 
 
-def run_job(job: AnalysisJob, *, progress_callback=None, decision_callback=None, run_id=None):
-    """Run one task. Publish a complete bundle atomically; failures never publish success."""
+def run_job(
+    job: AnalysisJob, *, progress_callback=None, decision_callback=None, run_id=None,
+    desktop_layout=False,
+):
+    """Run one task and publish its reports after validation."""
     from battery_analysis.analysis.battery_analysis import BatteryAnalysis
     from battery_analysis.reports.statistics_utils import compute_list_cpt, compute_statistics
     from battery_analysis.utils.file_writer import write_all
@@ -208,7 +211,7 @@ def run_job(job: AnalysisJob, *, progress_callback=None, decision_callback=None,
     fingerprint = hashlib.sha256(json.dumps({"input": hashes, "info": asdict(info), "submitted_info": asdict(job.test_info), "equipment": job.equipment_info, "basis": job.capacity_basis, "anomaly_policy": job.anomaly_policy, "profile_hash": profile_hash, "standard": job.standard_version}, sort_keys=True).encode()).hexdigest()
     destination = output / ("run-" + fingerprint[:16] + "-v" + info.version)
     try:
-        if destination.exists():
+        if not desktop_layout and destination.exists():
             raise FileExistsError(f"Identical task output already exists: {destination}")
         (staging / ("v" + info.version)).mkdir()
         def anomalies(items):
@@ -251,6 +254,22 @@ def run_job(job: AnalysisJob, *, progress_callback=None, decision_callback=None,
                        capacity_basis="Coin 600mAh -> 550mAh; otherwise datasheet", submitted_test_info=asdict(job.test_info),
                        resolved_test_info=asdict(info), warning_summary=getattr(analysis, "warning_summary", ""),
                        test_date=date, result_directory=result_dir.name, word_report=word_path.name)
+        if desktop_layout:
+            progress(99, "Publishing verified reports")
+            result_path = output / result_dir.name
+            published_word = output / word_path.name
+            if result_path.exists():
+                raise FileExistsError(f"Result directory already exists: {result_path}")
+            # Exclusive creation protects existing reports, including concurrent runs.
+            report = published_word.open("xb")
+            try:
+                with report, word_path.open("rb") as source:
+                    shutil.copyfileobj(source, report)
+                result_dir.rename(result_path)
+            except OSError:
+                published_word.unlink()
+                raise
+            return {**summary, "bundle_path": str(output), "result_path": str(result_path), "word_path": str(published_word)}
         (staging / "job-result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
         progress(99, "Publishing verified reports")
         staging.rename(destination)

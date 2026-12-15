@@ -34,3 +34,20 @@ def test_experimental_configuration_is_removed_on_upgrade():
     result = run_migrations({"version": 9, "battery": {"capacityRequirements": [{"value": 1}], "rules": ["X/1S1P/300/300/75%/1/Pouch Cell/Standard/Spiral Type"]}})
     assert "capacityRequirements" not in result["battery"]
     assert len(result["battery"]["rules"][0].split("/")) == 8
+
+@pytest.mark.parametrize(("configured", "selected"), [
+    ("Coin Cell", "Pouch Cell"),
+    ("Pouch Cell", "Coin Cell"),
+])
+def test_analysis_rejects_model_assigned_to_other_type(configured, selected):
+    window = Mock()
+    window.config_manager.get_config.return_value = [
+        f"Model-X/1S1P/600/600///{configured}/Standard"
+    ]
+    window.comboBox_Specification_Type.currentText.return_value = "Model-X"
+    window.comboBox_Specification_Method.currentText.return_value = "1S1P"
+    window.comboBox_BatteryType.currentText.return_value = selected
+    window.comboBox_ConstructionMethod.currentText.return_value = "Spiral Type"
+
+    with pytest.raises(ValueError, match="does not belong to the selected battery type"):
+        AnalysisRunner(window)._prepare_test_info()

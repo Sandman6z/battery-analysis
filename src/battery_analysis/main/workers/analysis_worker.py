@@ -50,7 +50,7 @@ class AnalysisWorker(TaskRunner):
                 self.str_input_path, self.str_output_path, info,
                 anomaly_policy=self.anomaly_policy,
                 timeout_seconds=self.timeout_seconds, equipment_info=self.equipment_info,
-            ), progress_callback=self._emit_progress)
+            ), progress_callback=self._emit_progress, desktop_layout=True)
             self.delivered_report_path, self.delivered_result_dir = result["word_path"], result["result_path"]
             self.str_test_date = result["test_date"]
             self.progress_value = 100

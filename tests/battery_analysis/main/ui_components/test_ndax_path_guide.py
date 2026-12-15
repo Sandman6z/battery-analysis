@@ -62,6 +62,27 @@ def test_real_open_button_still_works_and_dismisses_before_its_action(guide_wind
     assert results == [(False, True)]
 
 
+@pytest.mark.parametrize("location", ["overlay", "description", "outside_central_widget"])
+def test_click_elsewhere_dismisses(guide_window, location):
+    window, settings = guide_window
+    other_button = QW.QPushButton("Other action", window)
+    other_button.show()
+    clicks = []
+    other_button.clicked.connect(lambda: clicks.append(True))
+    guide = show_ndax_path_guide(window.centralWidget(), window.pushButton_InputPath, settings)
+    widget = {
+        "overlay": guide,
+        "description": guide.description,
+        "outside_central_widget": other_button,
+    }[location]
+
+    QtTest.QTest.mouseClick(widget, QC.Qt.MouseButton.LeftButton)
+
+    assert not guide.isVisible()
+    assert settings.value(GUIDE_SETTING_KEY, type=bool)
+    assert clicks == []
+
+
 def test_escape_dismisses(guide_window, qapp):
     window, settings = guide_window
     guide = show_ndax_path_guide(window.centralWidget(), window.pushButton_InputPath, settings)

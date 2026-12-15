@@ -18,7 +18,7 @@ def test_temperature_ui_follows_ndax_and_preserves_nominal_value():
     mw.comboBox_Temperature = QComboBox()
     mw.comboBox_Temperature.addItems([t.value for t in TemperatureType])
     mw.spinBox_Temperature = QSpinBox()
-    mw.spinBox_Temperature.setRange(-100, 100)
+    mw.spinBox_Temperature.setRange(-60, 120)
     handler = TemperatureHandler(mw)
     handler.clear_temperature_ui()
     assert mw.comboBox_Temperature.currentText() == ""
@@ -26,11 +26,17 @@ def test_temperature_ui_follows_ndax_and_preserves_nominal_value():
     assert mw.comboBox_Temperature.currentText() == "Freezer Temperature"
     assert not mw.comboBox_Temperature.isEnabled()
     assert mw.spinBox_Temperature.value() == -20
+    assert mw.spinBox_Temperature.minimum() == -60
+    assert mw.spinBox_Temperature.maximum() == 0
+    mw.spinBox_Temperature.setValue(5)
+    mw.spinBox_Temperature.stepUp()
+    assert mw.spinBox_Temperature.value() == 0
     mw.spinBox_Temperature.setValue(-25)
     handler.update_temperature_ui(TemperatureType.FREEZER)
     assert handler.get_temperature_value() == "Freezer Temperature:-25"
     handler.update_temperature_ui(TemperatureType.ROOM)
     assert handler.get_temperature_value() == "Room Temperature:23"
+    assert mw.spinBox_Temperature.maximum() == 120
     assert mw.spinBox_Temperature.isEnabled()
     handler.clear_temperature_ui()
     assert mw.comboBox_Temperature.currentIndex() == -1

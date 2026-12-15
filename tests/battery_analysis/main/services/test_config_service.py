@@ -75,3 +75,23 @@ def test_invalid_rules_cannot_bypass_validation_via_direct_set(tmp_path):
     assert service.set_config_value("battery.rules", ["Bad/1S1P/0/300//1/Pouch Cell/Standard"])
     assert not service.save_config()
     assert path.read_bytes() == before
+
+
+def test_equipment_save_preserves_unchanged_unassigned_legacy_rules(tmp_path):
+    from battery_analysis.utils.config_migration import CURRENT_CONFIG_VERSION
+
+    service = ConfigService()
+    path = tmp_path / "config.json"
+    rules = ["Custom/1S1P/300/300/75%/1/Unassigned/Standard"]
+    path.write_text(json.dumps({
+        "version": CURRENT_CONFIG_VERSION, "battery": {"rules": rules},
+    }), encoding="utf-8")
+    assert service.load_config(str(path))
+    equipment = {"Lab": {"testEquipment": "BTS"}}
+
+    assert service.set_config_value("test.equipment", equipment)
+    assert service.save_config()
+
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert config["battery"]["rules"] == rules
+    assert config["test"]["equipment"] == equipment
