@@ -7,6 +7,7 @@
 import json
 import logging
 import re
+from html import escape
 from urllib.request import Request, urlopen
 
 # 第三方库导入
@@ -22,7 +23,14 @@ from battery_analysis.main.workers.task_runner import TaskManager
 
 _RELEASE_API = "https://api.github.com/repos/Sandman6z/battery-analysis/releases/latest"
 _RELEASE_PAGE = "https://github.com/Sandman6z/battery-analysis/releases/tag/"
+_GITEE_RELEASES = "https://gitee.com/boedt/battery-analysis/releases"
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+
+
+def _with_download_fallback(message):
+    link = f'<a href="{_GITEE_RELEASES}">{escape(_("Gitee Releases"))}</a>'
+    hint = escape(_("If the download page is hard to reach, get the latest version from {link}."))
+    return f"<p>{escape(message)}</p><p>{hint.format(link=link)}</p>"
 
 
 def _fetch_update(current_version, *, progress_callback=None):
@@ -75,23 +83,25 @@ class HelpManager:
         title = _("Check for Updates")
         if tag is None:
             QW.QMessageBox.information(
-                self.main_window, title, _("You already have the latest version.")
+                self.main_window, title, _with_download_fallback(_("You already have the latest version."))
             )
             return
 
         message = _("Version {version} is available. Open the download page?").format(version=tag)
-        if QW.QMessageBox.question(self.main_window, title, message) == QW.QMessageBox.StandardButton.Yes:
+        if QW.QMessageBox.question(self.main_window, title, _with_download_fallback(message)) == QW.QMessageBox.StandardButton.Yes:
             url = _RELEASE_PAGE + tag
             if not QDesktopServices.openUrl(QUrl(url)):
-                QW.QMessageBox.warning(self.main_window, title, url)
+                QW.QMessageBox.warning(self.main_window, title, _with_download_fallback(url))
 
     def _show_update_error(self, error):
         self.main_window.actionCheckForUpdates.setEnabled(True)
         self.logger.warning("Update check failed: %s", error)
         QW.QMessageBox.warning(
             self.main_window, _("Check for Updates"),
-            _("Unable to check for updates. Check your connection or visit GitHub Releases.")
-            + "\nhttps://github.com/Sandman6z/battery-analysis/releases",
+            _with_download_fallback(
+                _("Unable to check for updates. Check your connection or visit GitHub Releases.")
+                + " https://github.com/Sandman6z/battery-analysis/releases"
+            ),
         )
 
     def show_user_manual(self) -> None:

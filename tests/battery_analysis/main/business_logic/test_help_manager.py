@@ -129,3 +129,13 @@ def test_update_network_failure_restores_menu_action():
 
     window.actionCheckForUpdates.setEnabled.assert_called_with(True)
     warning.assert_called_once()
+    assert 'href="https://gitee.com/boedt/battery-analysis/releases"' in warning.call_args.args[2]
+
+
+@pytest.mark.parametrize(("tag", "dialog"), [(None, "information"), ("v6.0.0", "question")])
+def test_update_results_offer_gitee_download(tag, dialog):
+    manager = HelpManager(Mock())
+    with patch(f"PyQt6.QtWidgets.QMessageBox.{dialog}") as message_box:
+        manager._show_update(tag)
+
+    assert 'href="https://gitee.com/boedt/battery-analysis/releases"' in message_box.call_args.args[2]
