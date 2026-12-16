@@ -23,6 +23,11 @@ jobs:
       with:
         python-version: '3.14'
     
+    - name: Validate release tag
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        python -c "import os, runpy; version = runpy.run_path('src/battery_analysis/_version.py')['__version__']; tag = os.environ['GITHUB_REF_NAME']; expected = 'v' + version; raise SystemExit(0 if tag == expected else f'Release tag {tag} does not match {expected}')"
+
     - name: Install uv
       uses: astral-sh/setup-uv@v3
       with:
@@ -65,6 +70,7 @@ jobs:
         path: build/Release/*.exe
         if-no-files-found: error
         retention-days: 7
+        overwrite: true
 
   headless-e2e:
     runs-on: windows-latest
@@ -104,105 +110,28 @@ jobs:
         path: build/test-artifacts/headless/
         if-no-files-found: warn
         retention-days: 7
+        overwrite: true
 
   release:
     runs-on: windows-latest
     permissions:
       contents: write
     needs: [build-and-test, headless-e2e]
-    env:
-      PYTHONIOENCODING: utf-8
-      PYTHONUTF8: 1
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
     - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
 
-    - name: Set up Python 3.14
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.14'
-
-    - name: Download build artifacts
+    - name: Download verified Windows build
       uses: actions/download-artifact@v4
       with:
         name: battery-analysis-build
         path: build/Release/
 
-    - name: Generate release information
-      id: release_info
-      run: |
-        $tagName = "${{ github.ref_name }}"
-        # 含 beta/alpha/rc 视为预发布
-        $isPrerelease = ($tagName -match '(beta|alpha|rc)')
-        echo "release_name=$tagName" >> $env:GITHUB_OUTPUT
-        echo "is_prerelease=$($isPrerelease.ToString())" >> $env:GITHUB_OUTPUT
-        echo "is_latest=$((-not $isPrerelease).ToString())" >> $env:GITHUB_OUTPUT
-        Write-Host "Generated release name: $tagName (prerelease=$isPrerelease)"
+    - name: Publish verified draft release
       shell: pwsh
-
-    - name: Generate changelog
-      id: changelog
-      run: |
-        $releaseName = "${{ steps.release_info.outputs.release_name }}"
-        # 上一个 tag 作为 changelog 范围起点（HEAD 就是当前 tag，不传会得到空范围）
-        $prevTag = git describe --tags --abbrev=0 "$releaseName^" 2>$null
-        $scriptArgs = @('scripts/generate_changelog.py', '--output', '--version', $releaseName)
-        if ($prevTag) { $scriptArgs += @('--from-tag', $prevTag.Trim()) }
-        $changelog = python @scriptArgs 2>&1
-        # 去掉脚本的 "Fetching..." / "Found ..." 前缀行，只保留 markdown 内容
-        $md = ($changelog | Where-Object { $_ -match '^###|^####|^- ' }) -join "`n"
-        # 写入多行 output（用 heredoc 语法）
-        echo "body<<CHANGELOG_EOF" >> $env:GITHUB_OUTPUT
-        echo "$md" >> $env:GITHUB_OUTPUT
-        echo "CHANGELOG_EOF" >> $env:GITHUB_OUTPUT
-      shell: pwsh
-
-    - name: Create GitHub Release
-      id: create_release
-      run: |
-        $releaseName = "${{ steps.release_info.outputs.release_name }}"
-        $isPrerelease = "${{ steps.release_info.outputs.is_prerelease }}"
-        $releaseType = if ($isPrerelease -eq 'True') { '预发布构建版本' } else { '正式构建版本' }
-        $changelogBody = "${{ steps.changelog.outputs.body }}"
-        $body = "$releaseType - Release模式`n" +
-          "构建编号: ${{ github.run_number }}`n" +
-          "版本号: $releaseName`n" +
-          "提交SHA: ${{ github.sha }}`n" +
-          "分支: ${{ github.ref_name }}`n`n" +
-          $changelogBody
-        $body | Out-File -FilePath release_body.md -Encoding utf8
-        $ghArgs = @('release', 'create', $releaseName,
-          '--title', $releaseName,
-          '--notes-file', 'release_body.md',
-          '--target', '${{ github.sha }}')
-        if ($isPrerelease -eq 'True') {
-          $ghArgs += '--prerelease'
-        } else {
-          $ghArgs += '--latest'
-        }
-        # 重打 tag 重跑时 release 可能已存在，先删掉重建保证幂等
-        gh release view $releaseName 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) {
-          Write-Host "Release $releaseName already exists, deleting before recreate..."
-          gh release delete $releaseName -y
-        }
-        gh @ghArgs
-      shell: pwsh
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Upload release assets
-      run: |
-        $tagName = "${{ github.ref_name }}"
-        $exeFiles = Get-ChildItem -Path build/Release -Filter *.exe | Select-Object -ExpandProperty FullName
-        if (-not $exeFiles) { throw "No .exe files found in build/Release" }
-        foreach ($file in $exeFiles) {
-          Write-Host "Uploading $file..."
-          gh release upload $tagName $file --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Failed to upload $file" }
-        }
-      shell: pwsh
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: ./scripts/publish_release.ps1
