@@ -45,9 +45,17 @@ if (-not $release) {
         $createArgs += '--prerelease'
     }
     gh @createArgs
+
+    # A newly created draft can take a few seconds to appear in the release list.
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        $release = Get-TaggedRelease
+        if ($release) {
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
 }
 
-$release = Get-TaggedRelease
 if (-not $release -or -not $release.draft -or $release.target_commitish -cne $commit) {
     throw "Expected a draft for $tag at commit $commit"
 }
