@@ -41,6 +41,7 @@ jobs:
       run: uv run pytest --ignore=tests/battery_analysis/e2e/test_headless_pipeline.py --ignore=tests/battery_analysis/e2e/test_headless_cli.py
     
     - name: Run build script
+      id: build_exe
       run: |
         uv run python scripts/build.py Release
     
@@ -57,7 +58,7 @@ jobs:
         }
 
     - name: Upload build artifacts
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.build_exe.outcome == 'success' }}
       uses: actions/upload-artifact@v4
       with:
         name: battery-analysis-build
