@@ -1,8 +1,8 @@
 # BOEDT Battery test GUI Tool
 
-**当前软件版本：v5.2.0 — 电池判定与自动报告**
+**当前软件版本：v5.3.0 — 检查软件更新**
 
-本版变更见 [CHANGELOG](CHANGELOG.md#v520) 和 [v5.2.0 发布说明](docs/RELEASE_NOTES_v5.2.0.md)。使用说明见 [GitHub Wiki](https://github.com/Sandman6z/battery-analysis/wiki) 和 [自动报告说明](docs/headless-analysis.md)。
+本版变更见 [CHANGELOG](CHANGELOG.md#v530) 和 [v5.3.0 发布说明](docs/RELEASE_NOTES_v5.3.0.md)。使用说明见 [GitHub Wiki](https://github.com/Sandman6z/battery-analysis/wiki) 和 [自动报告说明](docs/headless-analysis.md)。
 
 主分析直接读取 `1_ndax` 中的原始 NDAX，不再依赖先转出的 `2_xlsx`；电流档位以 NDAX 内嵌 Step.xml 为准。Excel 继续作为报告输出，独立转换功能保留。
 
