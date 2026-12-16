@@ -28,14 +28,14 @@ def test_custom_legacy_rule_is_not_guessed():
 
 
 def test_migration_keeps_existing_explicit_ownership():
-    from battery_analysis.utils.config_migration import run_migrations
+    from battery_analysis.utils.config_migration import CURRENT_CONFIG_VERSION, run_migrations
     config = {"version": 3, "battery": {
         "rules": ["CR-custom/1S1P/300/300/75%/1"],
         "specifications": {"Pouch Cell": ["CR-custom"], "Coin Cell": []},
     }}
     result = run_migrations(config)
     assert BatteryTypeManager(result["battery"]["rules"]).type_for("CR-custom") == "Pouch Cell"
-    assert result["version"] == 10
+    assert result["version"] == CURRENT_CONFIG_VERSION
 
 
 def test_changed_builtin_legacy_rule_is_unassigned():
